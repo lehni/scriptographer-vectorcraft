@@ -1004,6 +1004,8 @@ The rectangle, ellipse and polyline fixtures in `crates/doc/src/blend.rs`, `crat
 | `assets/icons/dc-option-type-placeholder.svg` | VectorCraft contributors, revised by Auriga | Original work, drawn for VectorCraft | MIT OR Apache-2.0 | Fill New Type Objects With Placeholder Text (a Command Palette command), on a custom toolbar |
 | `assets/icons/dc-option-typed-lists.svg` | VectorCraft contributors, revised by Auriga | Original work, drawn for VectorCraft | MIT OR Apache-2.0 | Start Lists From Typed Markers (a Command Palette command), on a custom toolbar |
 | `assets/icons/dc-options.svg` | VectorCraft contributors | Original work, drawn for VectorCraft | MIT OR Apache-2.0 |  |
+| `assets/icons/dc-papercraft-tool.svg` | Jürg Lehni and VectorCraft contributors | Original work, drawn for VectorCraft after the tool icon Jürg Lehni drew for Scriptographer | MIT OR Apache-2.0 | PaperCraft Tool button |
+| `assets/icons/dc-papercraft-tool-active.svg` | Jürg Lehni and VectorCraft contributors | Original work, drawn for VectorCraft after the tool icon Jürg Lehni drew for Scriptographer | MIT OR Apache-2.0 | PaperCraft Tool button |
 | `assets/icons/dc-other-script.svg` | VectorCraft contributors | Original work, drawn for VectorCraft | MIT OR Apache-2.0 | File › Scripts › Other Script…, on a custom toolbar |
 | `assets/icons/dc-outline-stroke.svg` | VectorCraft contributors | Original work, drawn for VectorCraft | MIT OR Apache-2.0 | Object › Path › Outline Stroke, on a custom toolbar |
 | `assets/icons/dc-overprint-black.svg` | VectorCraft contributors | Original work, drawn for VectorCraft | MIT OR Apache-2.0 | Edit › Edit Colors › Overprint Black…, on a custom toolbar |
