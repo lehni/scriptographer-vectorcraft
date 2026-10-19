@@ -138,6 +138,8 @@ pub const INTRA_LAYER_ORDER: &[&[&str]] = &[
     &["import", "flatten"],
     // Dialogs that reach the app through a trait, which the egui front end implements.
     &["ui-dialogs", "ui-egui"],
+    // Scripts run from the app's menus.
+    &["papercraft", "ui-egui"],
     // The crates of the interface tests that need only its public items.
     &["ui-egui", "ui-egui-tests-canvas"],
     &["ui-egui", "ui-egui-tests-dialogs"],
