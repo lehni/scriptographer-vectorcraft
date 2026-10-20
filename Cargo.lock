@@ -10305,6 +10305,7 @@ dependencies = [
  "vectorcraft-color",
  "vectorcraft-doc",
  "vectorcraft-engine",
+ "vectorcraft-format",
  "wasm-bindgen",
  "web-sys",
 ]
