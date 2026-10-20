@@ -10303,6 +10303,7 @@ dependencies = [
  "svgtypes",
  "thiserror 2.0.21",
  "ureq",
+ "url",
  "v8",
  "vectorcraft-color",
  "vectorcraft-doc",
