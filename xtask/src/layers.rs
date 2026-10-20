@@ -70,7 +70,7 @@ pub const TABLE: &[(&str, Class)] = &[
     ("thumbnail-handler", Class::Exempt),
     ("ql", Class::Exempt),
     ("cut", Class::Layer(3)),
-    ("papercraft", Class::Layer(6)),
+    ("scriptographer", Class::Layer(6)),
     ("quicklook", Class::Layer(4)),
     ("overlay-gpu", Class::Layer(6)),
     ("engine-test-support", Class::Testkit),
@@ -139,7 +139,7 @@ pub const INTRA_LAYER_ORDER: &[&[&str]] = &[
     // Dialogs that reach the app through a trait, which the egui front end implements.
     &["ui-dialogs", "ui-egui"],
     // Scripts run from the app's menus.
-    &["papercraft", "ui-egui"],
+    &["scriptographer", "ui-egui"],
     // The crates of the interface tests that need only its public items.
     &["ui-egui", "ui-egui-tests-canvas"],
     &["ui-egui", "ui-egui-tests-dialogs"],
