@@ -9512,6 +9512,7 @@ dependencies = [
  "vectorcraft-format",
  "vectorcraft-geom 0.25.1",
  "vectorcraft-text",
+ "vello_cpu 0.2.0",
  "wasm-bindgen",
  "web-sys",
 ]
