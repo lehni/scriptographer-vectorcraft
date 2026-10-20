@@ -10297,6 +10297,7 @@ version = "0.25.3"
 dependencies = [
  "boa_engine",
  "craft-geom",
+ "getrandom 0.3.4",
  "js-sys",
  "serde_json",
  "svgtypes",
