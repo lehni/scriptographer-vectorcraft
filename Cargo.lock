@@ -9511,6 +9511,7 @@ dependencies = [
  "vectorcraft-engine",
  "vectorcraft-format",
  "vectorcraft-geom 0.25.1",
+ "vectorcraft-text",
  "wasm-bindgen",
  "web-sys",
 ]
