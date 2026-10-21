@@ -1733,6 +1733,15 @@ fn new_type_attrs<'a>(p: &'a Value, cmd: &str) -> Result<Option<&'a serde_json::
     }
 }
 
+impl Session {
+    /// The character style new type gets with no params ([`new_type_style`]): Scriptographer's new
+    /// text takes its fill.
+    pub fn new_type_style(&self) -> CharStyle {
+        // No params, so no size to refuse.
+        new_type_style(self, &Value::Null, "text.create").unwrap_or_default()
+    }
+}
+
 /// The character style new type gets: `size`, `font`, `style` and `color` from `p` (an RGB
 /// `color` in a CMYK document as [`super::paint::new_color`] stores it), else the character style
 /// attributes `attrs` of `p`, else the Normal styles' ([`super::textstyles::normal_char_style`]: the
