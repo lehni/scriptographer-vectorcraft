@@ -87,7 +87,7 @@ pub(crate) use scan::MAX_FACES;
 use scan::enumerate_faces;
 #[cfg(all(not(target_arch = "wasm32"), test))]
 pub(crate) use scan::file_face_names_within;
-pub use scan::{is_font_file, is_suitcase};
+pub use scan::{font_families, is_font_file, is_suitcase};
 pub use stylistic_sets::StylisticSet;
 #[cfg(test)]
 use traits::{Alias, FaceKeys, face_names};
