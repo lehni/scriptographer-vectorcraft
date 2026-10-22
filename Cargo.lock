@@ -10507,6 +10507,7 @@ dependencies = [
  "svgtypes",
  "thiserror 2.0.21",
  "tungstenite",
+ "unicode-segmentation",
  "ureq",
  "url",
  "v8",
