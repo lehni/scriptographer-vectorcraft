@@ -16,6 +16,7 @@ mod painted;
 mod placedfx;
 mod rasterfollow;
 mod scale;
+mod scripts;
 mod solidcontext;
 mod tilework;
 mod transformfx;

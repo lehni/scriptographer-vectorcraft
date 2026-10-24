@@ -25,6 +25,8 @@
 //! - **Plug-in effects** (`plugin.<plug-in id>`, Effect › Plug-ins) are geometry effects run by an
 //!   installed WebAssembly plug-in (`vectorcraft-plugins`); [`effect_info`] describes them like
 //!   built-in ones, and an effect whose plug-in isn't installed leaves the geometry as it is.
+//! - **Script effects** (`script.<type>`, Effect › Scriptographer) draw what their script kept in
+//!   them ([`script`]).
 //! - **Colour adjustments** (Brightness/Contrast, Curves, Levels, Hue/Saturation, Shift to Color,
 //!   Temperature/Tint) recolour what an object paints with: [`adjust`] evaluates them for the
 //!   renderer and the exporters.
@@ -63,6 +65,7 @@ mod raster;
 pub mod render_allowance;
 mod reshape;
 mod revolve;
+pub mod script;
 mod solids;
 pub mod stroke;
 mod stylize;
@@ -260,8 +263,8 @@ mod geometry;
 mod params;
 
 pub use catalog::{
-    EffectInfo, Lengths, WARP_STYLES, built_in_effect, effect_catalog, effect_info, is_length, length_range, level_range, number_range,
-    plugin_effects, raster_px_range, texture_surface_range,
+    EffectInfo, Lengths, WARP_STYLES, built_in_effect, effect_catalog, effect_info, effect_manifest, is_length, length_range, level_range,
+    number_range, plugin_effects, raster_px_range, script_effects, texture_surface_range,
 };
 pub use distort::{transform_from_result, transform_places, transform_translation};
 pub(crate) use geometry::{Budget, HiddenArt, apply_counted, painted_run_needs_document, spend_painted_run, trial_effects};
