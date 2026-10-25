@@ -3383,6 +3383,7 @@ impl Session {
         // A preview can still be canceled: these tools hear of it when it commits.
         let after_commit = self.tool_hears_commits();
         if self.in_tool_actions
+            || self.in_background
             || (after_commit && (self.previewing || self.in_interaction()))
             || !(after_commit || self.tool.wants_text() || self.tool.id() == "eyedropper")
         {
