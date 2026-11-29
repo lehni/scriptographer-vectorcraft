@@ -66,6 +66,7 @@ pub const TABLE: &[(&str, Class)] = &[
     ("js", Class::Standalone),
     ("apischema", Class::Standalone),
     ("scriptographer", Class::Layer(6)),
+    ("scriptographer-runtime", Class::Layer(6)),
 ];
 
 /// Explicit orderings *within* a layer (earlier may be used by later).
@@ -79,8 +80,8 @@ pub const INTRA_LAYER_ORDER: &[&[&str]] = &[
     &["pathops", "trace"],
     &["text", "effects"],
     &["render", "eps"],
-    // Scripts run from the app's menus.
-    &["scriptographer", "ui-egui"],
+    // Scripts run from the app's menus, in the runtime Scriptographer's hosts share.
+    &["scriptographer-runtime", "scriptographer", "ui-egui"],
     &["metafile", "eps"],
     // Non-native art in Illustrator editing data is a PDF, drawn by the PDF importer.
     &["pdf", "eps"],

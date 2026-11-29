@@ -5811,6 +5811,35 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "94143f37725109f92c262ed2cf5e59bce7498c01bcc1502d7b9afe439a4e9f49"
 
 [[package]]
+name = "scriptographer-runtime"
+version = "0.24.1"
+dependencies = [
+ "boa_engine",
+ "brotli",
+ "flate2",
+ "getrandom 0.3.4",
+ "image",
+ "js-sys",
+ "serde",
+ "serde_json",
+ "sha2",
+ "svgtypes 0.16.1",
+ "thiserror 2.0.21",
+ "tungstenite",
+ "unicode-segmentation",
+ "ureq",
+ "url",
+ "v8",
+ "vectorcraft-doc",
+ "vectorcraft-geom 0.24.1",
+ "vectorcraft-text",
+ "vello_common",
+ "vello_cpu",
+ "wasm-bindgen",
+ "web-sys",
+]
+
+[[package]]
 name = "sctk-adwaita"
 version = "0.10.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -7812,22 +7841,9 @@ dependencies = [
 name = "vectorcraft-scriptographer"
 version = "0.24.1"
 dependencies = [
- "boa_engine",
- "brotli",
- "flate2",
- "getrandom 0.3.4",
  "image",
- "js-sys",
- "serde",
+ "scriptographer-runtime",
  "serde_json",
- "sha2",
- "svgtypes 0.16.1",
- "thiserror 2.0.21",
- "tungstenite",
- "unicode-segmentation",
- "ureq",
- "url",
- "v8",
  "vectorcraft-color",
  "vectorcraft-doc",
  "vectorcraft-effects",
@@ -7836,11 +7852,7 @@ dependencies = [
  "vectorcraft-geom 0.24.1",
  "vectorcraft-plugins",
  "vectorcraft-text",
- "vello_common",
- "vello_cpu",
- "wasm-bindgen",
  "wat",
- "web-sys",
 ]
 
 [[package]]
