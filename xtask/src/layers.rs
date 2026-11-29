@@ -69,6 +69,7 @@ pub const TABLE: &[(&str, Class)] = &[
     ("thumbnail-handler", Class::Exempt),
     ("cut", Class::Layer(3)),
     ("scriptographer", Class::Layer(6)),
+    ("scriptographer-runtime", Class::Layer(6)),
 ];
 
 /// Explicit orderings *within* a layer (earlier may be used by later).
@@ -84,8 +85,8 @@ pub const INTRA_LAYER_ORDER: &[&[&str]] = &[
     &["render", "eps"],
     // SVG import sizes its element limit from the installed memory the renderer reads (#10165).
     &["render", "svg"],
-    // Scripts run from the app's menus.
-    &["scriptographer", "ui-egui"],
+    // Scripts run from the app's menus, in the runtime Scriptographer's hosts share.
+    &["scriptographer-runtime", "scriptographer", "ui-egui"],
     &["metafile", "eps"],
     // Non-native art in Illustrator editing data is a PDF, drawn by the PDF importer.
     &["pdf", "eps"],
