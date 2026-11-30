@@ -1222,11 +1222,13 @@ pub(crate) fn paint_overlays(app: &mut VectorcraftApp, painter: &egui::Painter, 
             let image = egui::ColorImage::from_rgba_premultiplied(size, overlay.rgba());
             painter.ctx().load_texture("script-overlay", image, egui::TextureOptions::LINEAR)
         });
-        let to_screen = xf.affine() * Affine::new(overlay.view.matrix).inverse();
-        let (w, h) = (overlay.view.width, overlay.view.height);
+        // The area drawn, in the view's points.
+        let to_screen = xf.affine() * Affine::new(overlay.view.matrix).inverse() * Affine::scale(1.0 / overlay.view.pixel_ratio);
+        let (x0, y0) = (f64::from(overlay.origin.0), f64::from(overlay.origin.1));
+        let (w, h) = (f64::from(overlay.width()), f64::from(overlay.height()));
         let mut mesh = egui::Mesh::with_texture(texture.id());
         for (x, y) in [(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)] {
-            let p = to_screen * Point::new(x * w, y * h);
+            let p = to_screen * Point::new(x0 + x * w, y0 + y * h);
             let uv = egui::pos2(x as f32, y as f32);
             mesh.vertices.push(egui::epaint::Vertex { pos: egui::pos2(p.x as f32, p.y as f32), uv, color: egui::Color32::WHITE });
         }

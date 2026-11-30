@@ -356,8 +356,8 @@ fn scripts_wake_the_app_when_their_timers_are_due() {
 fn is_drawn_at(overlay: &vectorcraft_scriptographer::overlay::Overlay, x: f64, y: f64) -> bool {
     let [a, b, c, d, tx, ty] = overlay.view.matrix;
     let ratio = overlay.view.pixel_ratio;
-    let (px, py) = (((a * x + c * y + tx) * ratio) as usize, ((b * x + d * y + ty) * ratio) as usize);
-    overlay.rgba()[(py * usize::from(overlay.width()) + px) * 4 + 3] > 0
+    let (px, py) = (((a * x + c * y + tx) * ratio) as u16, ((b * x + d * y + ty) * ratio) as u16);
+    overlay.pixel(px, py)[3] > 0
 }
 
 /// A script whose items draw keeps running, and its items draw for the canvas's view, again once
@@ -402,6 +402,47 @@ fn draw_handlers_draw_again_when_the_view_or_the_document_changes() {
     crate::scripts::frame(&mut app, &ctx, 3.0);
     assert!(!is_drawn_at(&app.scripts.drawn()[0], 75.2, 20.2), "drawn again without the selection");
     app.run("ui.scriptographerStop", json!({})).unwrap();
+}
+
+/// The canvas shows the area the draw handlers drew where the view shows what they drew on, on a
+/// screen of two pixels per point and zoomed in.
+#[test]
+fn overlays_show_where_the_handlers_drew() {
+    let (mut app, _) = app();
+    let ctx = egui::Context::default();
+    ctx.set_pixels_per_point(2.0);
+    ctx.run_ui(egui::RawInput::default(), |_| {}).textures_delta.clear();
+    app.canvas_rect = Some(egui::Rect::from_min_size(egui::pos2(0.0, 0.0), egui::vec2(800.0, 600.0)));
+    let view = app.view_mut().unwrap();
+    (view.center, view.zoom) = (vectorcraft_geom::Point::new(100.0, 100.0), 2.0);
+    crate::scripts::frame(&mut app, &ctx, 0.0);
+    let path = tempfile_path::Path::new(
+        "const item = project.activeLayer.firstChild
+        item.onDraw = event => event.context.fillRect(item.bounds.x, item.bounds.y, 4, 4)",
+    );
+    app.run("ui.scriptographerRun", json!({ "path": path.0.to_string_lossy() })).unwrap();
+    for now in [0.1, 0.2] {
+        crate::scripts::frame(&mut app, &ctx, now);
+    }
+    let xf = app.canvas_xf().unwrap();
+    let mut out = ctx.run_ui(egui::RawInput::default(), |ui| crate::scripts::paint_overlays(&mut app, ui.painter(), &xf));
+    out.textures_delta.clear();
+    let shown: Vec<egui::Rect> = out
+        .shapes
+        .iter()
+        .filter_map(|s| match &s.shape {
+            egui::Shape::Mesh(mesh) => Some(mesh.calc_bounds()),
+            _ => None,
+        })
+        .collect();
+    let at = |x: f64, y: f64| {
+        let p = xf.affine() * vectorcraft_geom::Point::new(x, y);
+        egui::pos2(p.x as f32, p.y as f32)
+    };
+    // The square from (10, 10) to (14, 14), 8 pt wide at 200%:
+    assert_eq!(shown.len(), 1);
+    assert!(shown[0].contains(at(10.5, 10.5)) && shown[0].contains(at(13.5, 13.5)), "{shown:?}");
+    assert!(shown[0].width() < 20.0 && shown[0].height() < 20.0, "only the area drawn: {shown:?}");
 }
 
 /// While the Scriptographer Tool is the active tool, the canvas shows its pencil.
