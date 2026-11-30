@@ -32,7 +32,7 @@ use vectorcraft_doc::{Document, NodeId, Selection};
 use vectorcraft_geom::{Affine, Point};
 use vectorcraft_scriptographer::overlay::{Overlay, View};
 use vectorcraft_scriptographer::worker::{Pointer, Reply, Request, Work, Worker};
-use vectorcraft_scriptographer::{Key, Modifiers, MouseEvent, PaletteEvent, Setup};
+use vectorcraft_scriptographer::{Key, Modifiers, MouseEvent, PaletteEvent, Selected, Setup};
 use vectorcraft_tools::Cursor;
 use web_time::Instant;
 
@@ -1510,8 +1510,8 @@ fn show_console(app: &mut VectorcraftApp) {
 
 /// Applies a script's `patch` of `base` to the document `uid`, adding to its undo step while
 /// nothing else changed the document since its last change there, and leaving out what changed
-/// since `base` when it is behind; then the objects it selected or deselected since `before`. The
-/// worker gets the patch's result.
+/// since `base` when it is behind; then what it selected or deselected since `before`, objects and
+/// the anchors of the paths it selected segments of. The worker gets the patch's result.
 #[allow(clippy::too_many_arguments)]
 fn write_back(
     app: &mut VectorcraftApp,
@@ -1519,8 +1519,8 @@ fn write_back(
     uid: u64,
     patch: Option<Value>,
     base: Arc<Document>,
-    before: &BTreeSet<NodeId>,
-    selected: &BTreeSet<NodeId>,
+    before: &Selected,
+    selected: &Selected,
     effects: bool,
 ) -> Result<(), String> {
     let document = |app: &VectorcraftApp| app.session.documents().iter().find(|d| d.uid == uid).map(|d| (d.doc.clone(), d.selection.clone()));
@@ -1564,9 +1564,18 @@ fn write_back(
     }
     if selected != before {
         let (_, selection) = document(app).ok_or("the script's document closed")?;
-        let mut ids: Vec<NodeId> = selection.objects.iter().copied().filter(|id| !before.contains(id) || selected.contains(id)).collect();
-        ids.extend(selected.iter().filter(|id| !before.contains(id)));
-        run_in(app, uid, "select.set", json!({ "ids": ids.iter().map(|id| id.0).collect::<Vec<_>>() }))?;
+        let (before, picked) = (&before.objects, &selected.objects);
+        let mut ids: Vec<NodeId> = selection.objects.iter().copied().filter(|id| !before.contains(id) || picked.contains(id)).collect();
+        ids.extend(picked.iter().filter(|id| !before.contains(id)));
+        // The anchors the script selected of its objects, and the user's of the others; the
+        // objects without go first, selected whole.
+        let anchors = |id: &NodeId| if picked.contains(id) { selected.anchors.get(id) } else { selection.partial(*id) };
+        let (partial, whole): (Vec<NodeId>, Vec<NodeId>) = ids.into_iter().partition(|id| anchors(id).is_some());
+        run_in(app, uid, "select.set", json!({ "ids": whole.iter().map(|id| id.0).collect::<Vec<_>>() }))?;
+        for id in partial {
+            let refs: Vec<[usize; 2]> = anchors(&id).into_iter().flatten().map(|&(subpath, anchor)| [subpath, anchor]).collect();
+            run_in(app, uid, "select.anchors", json!({ "id": id.0, "anchors": refs, "mode": "add" }))?;
+        }
     }
     Ok(())
 }

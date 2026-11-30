@@ -119,6 +119,22 @@ fn a_tool_script_draws_with_the_mouse_one_undo_step_per_drag() {
     assert!(pointer(&mut app, Down, 0.0));
 }
 
+/// The segments a script selects become its path's selected anchors, which the canvas shows with
+/// their handles: all of them for a path it selects fully, unlike the path selected whole.
+#[test]
+fn the_segments_a_script_selects_are_selected_anchors() {
+    let (mut app, id) = app();
+    let mut run = |script: &str| {
+        let path = tempfile_path::Path::new(&format!("var path = project.activeLayer.firstChild\nproject.deselectAll()\n{script}"));
+        app.run("ui.scriptographerRun", json!({ "path": path.0.to_string_lossy() })).unwrap();
+        let selection = &app.session.active().unwrap().selection;
+        (selection.contains(vectorcraft_doc::NodeId(id)), selection.partial(vectorcraft_doc::NodeId(id)).map(|a| a.len()))
+    };
+    assert_eq!(run("path.segments[1].selected = true"), (true, Some(1)));
+    assert_eq!(run("path.fullySelected = true"), (true, Some(4)), "every anchor");
+    assert_eq!(run("path.selected = true"), (true, None), "the path whole");
+}
+
 /// A drag with a tool script changes the document on every step, as the app's tools' drags do: the
 /// menus are brought up to date as it begins and as it ends, not on every step.
 #[test]
