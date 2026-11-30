@@ -511,15 +511,15 @@ fn tool_scripts_get_key_events<E: Engine>() {
     runtime
         .execute(
             &scope,
-            "function onKeyDown(event) { console.log('down', event.key, event.character, event.modifiers.shift) }\n\
+            "function onKeyDown(event) { console.log('down', event.key, event.character, event.modifiers.shift); return event.key != 'left' }\n\
              function onKeyUp(event) { console.log('up', event.key) }",
         )
         .unwrap();
     assert!(runtime.has_key_handlers(&scope).unwrap());
     let shift = Modifiers { shift: true, ..Default::default() };
-    runtime.key_event(&scope, true, "a", Some("A"), shift).unwrap();
-    runtime.key_event(&scope, false, "a", None, shift).unwrap();
-    runtime.key_event(&scope, true, "left", None, Modifiers::default()).unwrap();
+    assert!(!runtime.key_event(&scope, true, "a", Some("A"), shift).unwrap(), "a handler that returns true leaves the key");
+    assert!(!runtime.key_event(&scope, false, "a", None, shift).unwrap(), "one that returns nothing too");
+    assert!(runtime.key_event(&scope, true, "left", None, Modifiers::default()).unwrap(), "one that returns false prevents it");
     assert_eq!(runtime.take_output(), ["down a A true", "up a", "down left  false"]);
 }
 
@@ -972,9 +972,7 @@ fn failed_new_definitions_reload<E: Engine>() {
     let mut runtime = Runtime::<E>::with_documents().unwrap();
     let scope = runtime.create_scope(400.0, 300.0).unwrap();
     runtime.bind(&scope, st.uid, st.doc.clone(), st.selection.clone()).unwrap();
-    runtime
-        .execute(&scope, "globalThis.definition = new SymbolDefinition(Path.circle([0, 0], 5))\nnew SymbolItem(definition, [50, 50])")
-        .unwrap();
+    runtime.execute(&scope, "globalThis.definition = new SymbolDefinition(Path.circle([0, 0], 5))\nnew SymbolItem(definition, [50, 50])").unwrap();
     let patch = runtime.take_patches().unwrap().remove(0);
     runtime.apply_ids(patch, &json!({}), st.doc.clone(), st.selection.clone(), true).unwrap();
     runtime.execute(&scope, "console.log(definition.key, definition.item.isEmpty())").unwrap();
