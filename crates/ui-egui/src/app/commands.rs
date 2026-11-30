@@ -454,15 +454,14 @@ impl VectorcraftApp {
     /// Select a tool (also used by the toolbar and shortcuts). A choice that fails shows its error
     /// in the status bar.
     pub fn select_tool(&mut self, id: &str) {
-        self.scripts.deselect_tool();
         if let Err(e) = self.try_select_tool(id) {
             self.ui.status = e;
         }
     }
 
-    /// Select a tool for a command ([`Self::select_tool`]): a choice that fails returns its error,
-    /// and the tool remembered for the toolbar group and for the Touch workspace's drawing mode
-    /// stays as it was.
+    /// Select a tool for a command ([`Self::select_tool`]): the app's tool takes over from the
+    /// Scriptographer Tool. A choice that fails returns its error, and the tool remembered for the
+    /// toolbar group and for the Touch workspace's drawing mode stays as it was.
     pub(crate) fn try_select_tool(&mut self, id: &str) -> Result<(), String> {
         let back = self.ui.brush_key_color_pick.as_ref().map(|pick| pick.back.clone());
         crate::dialogs::cancel_brush_key_color(self, false);
@@ -476,6 +475,7 @@ impl VectorcraftApp {
             }
             return Err(error);
         }
+        self.scripts.deselect_tool();
         let now = self.session.tool_id();
         if crate::touch::is_drawing_tool(now) {
             self.ui.touch_drawing_tool = Some(now.to_string());

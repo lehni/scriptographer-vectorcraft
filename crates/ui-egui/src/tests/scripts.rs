@@ -418,6 +418,19 @@ fn the_tool_has_its_own_cursor() {
     assert_eq!(crate::scripts::cursor(&app), None, "the app's tool has its own");
 }
 
+/// Choosing one of the app's tools by command, as menus, the task bar and the control channel do,
+/// ends the Scriptographer Tool's turn as the toolbar does.
+#[test]
+fn a_tool_chosen_by_command_takes_over_from_the_script_tool() {
+    let (mut app, _) = app();
+    let tool = tempfile_path::Path::new(TOOL);
+    app.run("ui.scriptographerRun", json!({ "path": tool.0.to_string_lossy() })).unwrap();
+    assert!(app.scripts.active_tool().is_some());
+    app.run("tool.select", json!({ "tool": "rectangle" })).unwrap();
+    assert!(app.scripts.active_tool().is_none(), "the canvas is the rectangle tool's");
+    assert!(app.scripts.tool().is_some(), "the script stays assigned to the Scriptographer Tool");
+}
+
 /// A tool script with key handlers gets the plain keys typed on the canvas; keys with Cmd stay the
 /// app's shortcuts.
 #[test]
