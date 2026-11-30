@@ -119,6 +119,28 @@ fn a_tool_script_draws_with_the_mouse_one_undo_step_per_drag() {
     assert!(pointer(&mut app, Down, 0.0));
 }
 
+/// A drag with a tool script changes the document on every step, as the app's tools' drags do: the
+/// menus are brought up to date as it begins and as it ends, not on every step.
+#[test]
+fn a_drag_with_a_tool_script_leaves_the_menus_as_they_are() {
+    use vectorcraft_tools::PointerKind::{Down, Drag, Up};
+    let (mut app, _) = app();
+    let path = tempfile_path::Path::new(
+        "var path\nfunction onMouseDown(event) { path = new Path() }\nfunction onMouseDrag(event) { path.add(event.point) }",
+    );
+    app.run("ui.scriptographerRun", json!({ "path": path.0.to_string_lossy() })).unwrap();
+    let hash = |app: &VectorcraftApp| crate::native_menu::state_hash(app, None);
+    let revision = |app: &VectorcraftApp| app.session.active().unwrap().revision;
+    pointer(&mut app, Down, 0.0);
+    pointer(&mut app, Drag, 10.0);
+    let (dragging, before) = (hash(&app), revision(&app));
+    pointer(&mut app, Drag, 20.0);
+    assert_ne!(revision(&app), before, "the step changed the document");
+    assert_eq!(hash(&app), dragging, "the menus stay as they are");
+    pointer(&mut app, Up, 20.0);
+    assert_ne!(hash(&app), dragging, "and are brought up to date as it ends");
+}
+
 /// The user drags another object with the Selection tool while an animation runs, the way the
 /// canvas sends the drag: the animation goes on.
 #[test]

@@ -613,6 +613,11 @@ pub fn sync(app: &mut VectorcraftApp, ctx: &egui::Context) {
 pub(crate) fn state_hash(app: &VectorcraftApp, input: Option<u64>) -> u64 {
     let mut h = DefaultHasher::new();
     input.hash(&mut h);
+    // Each step of a drag with a tool script is a command that changes the document, nothing the
+    // menus show; they're brought up to date as it ends.
+    if app.scripts.is_dragging() {
+        return h.finish();
+    }
     app.run_count.hash(&mut h);
     let s = &app.session;
     (s.journal.len(), s.active_index(), s.clipboard.is_empty(), s.tool_composing()).hash(&mut h);

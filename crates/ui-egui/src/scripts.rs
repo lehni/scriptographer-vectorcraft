@@ -88,6 +88,8 @@ pub struct Scripts {
     /// Whether the Scriptographer Tool is the active tool: the canvas then sends its pointer events to
     /// the tool script.
     tool_active: bool,
+    /// Whether the user is dragging with the tool script: from the button going down to it going up.
+    dragging: bool,
     /// The keys typed on the canvas that wait for the scripts listening for them, in order.
     held: VecDeque<Held>,
     /// What the user picked in the browser for a script's file dialog, by script, as the picker
@@ -270,6 +272,12 @@ impl Scripts {
     /// The tool script, while the Scriptographer Tool is the active tool.
     pub fn active_tool(&self) -> Option<&Path> {
         self.tool().filter(|_| self.tool_active)
+    }
+
+    /// Whether the user is dragging with the active tool script, which changes the document on
+    /// every step, as the app's tools do in an interaction.
+    pub(crate) fn is_dragging(&self) -> bool {
+        self.dragging && self.active_tool().is_some()
     }
 
     /// Makes the Scriptographer Tool the active tool, when a tool script is assigned to it.
@@ -1161,6 +1169,11 @@ pub(crate) fn pointer(app: &mut VectorcraftApp, ev: &vectorcraft_tools::PointerE
         PointerKind::Up => MouseEvent::Up,
         PointerKind::DoubleClick | PointerKind::TripleClick => return true,
     };
+    match event {
+        MouseEvent::Down => app.scripts.dragging = true,
+        MouseEvent::Up => app.scripts.dragging = false,
+        MouseEvent::Move => {}
+    }
     // `cmd` is Command on macOS, Ctrl elsewhere, as Paper.js's `modifiers.command` is.
     let mac = cfg!(target_os = "macos");
     let modifiers = Modifiers { shift: ev.mods.shift, control: ev.mods.ctrl || (ev.mods.cmd && !mac), alt: ev.mods.alt, meta: ev.mods.cmd && mac };
