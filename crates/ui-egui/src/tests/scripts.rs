@@ -494,12 +494,13 @@ fn a_tool_chosen_by_command_takes_over_from_the_script_tool() {
     assert!(app.scripts.tool().is_some(), "the script stays assigned to the Scriptographer Tool");
 }
 
-/// A tool script with key handlers gets the plain keys typed on the canvas; keys with Cmd stay the
-/// app's shortcuts.
+/// A tool script with key handlers gets the plain keys typed on the canvas before the app: the
+/// ones it prevents go no further, the others go on to the app's shortcuts. Keys with Cmd stay the
+/// app's.
 #[test]
 fn a_tool_script_gets_the_plain_keys() {
     let (mut app, _) = app();
-    let tool = tempfile_path::Path::new("function onKeyDown(event) { console.log(event.key, event.character) }");
+    let tool = tempfile_path::Path::new("function onKeyDown(event) { console.log(event.key, event.character); return event.key != 'left' }");
     app.run("ui.scriptographerRun", json!({ "path": tool.0.to_string_lossy() })).unwrap();
     let key = |key, modifiers| egui::Event::Key { key, physical_key: None, pressed: true, repeat: false, modifiers };
     let events = vec![
@@ -516,7 +517,8 @@ fn a_tool_script_gets_the_plain_keys() {
     out.textures_delta.clear();
     let log: Vec<&str> = app.scripts.log().iter().map(|l| l.text.as_str()).collect();
     assert_eq!(log, ["a A", "left "]);
-    assert_eq!(left, [key(egui::Key::V, egui::Modifiers::COMMAND)], "Cmd+V stays the app's");
+    let (shift_a, cmd_v) = (key(egui::Key::A, egui::Modifiers::SHIFT), key(egui::Key::V, egui::Modifiers::COMMAND));
+    assert_eq!(left, [shift_a, cmd_v], "the script left Shift+A to the app, and Cmd+V stays the app's");
 }
 
 /// Quit runs the scripts' `onShutdown` once the unsaved documents are answered for. (With no

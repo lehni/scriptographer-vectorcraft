@@ -102,8 +102,8 @@ pub struct Scripts {
 #[cfg(target_arch = "wasm32")]
 type Picked = Option<vectorcraft_scriptographer::Picked>;
 
-/// A key typed on the canvas, with the text it types, while the scripts listening for it on their
-/// `document` answer whether a listener prevented its default: the app then leaves it.
+/// A key typed on the canvas, with the text it types, while the scripts it went to answer whether
+/// one prevented its default: the app then leaves it.
 struct Held {
     events: Vec<egui::Event>,
     /// The ids of the scripts yet to answer.
@@ -135,7 +135,7 @@ pub enum EntryKind {
 /// The tool script, as the Scriptographer Tool stands for it while it runs.
 struct ToolScript {
     path: PathBuf,
-    /// Whether its tool handles keys: the keys typed on the canvas are then its own.
+    /// Whether its tool handles keys: it then gets the keys typed on the canvas before the app.
     keys: bool,
 }
 
@@ -1251,40 +1251,23 @@ pub(crate) fn paint_overlays(app: &mut VectorcraftApp, painter: &egui::Painter, 
     }
 }
 
-/// Sends the keys typed on the canvas to the active tool script, when it handles keys: plain keys,
-/// with Shift or not. Keys with Cmd, Ctrl or Alt stay the app's shortcuts, and so do Space (the
-/// Hand tool) and Escape. The keys it gets are taken out of the frame's input.
+/// Sends the keys typed on the canvas to the scripts, and holds them back from the app until those
+/// answered: a key one prevented the default of goes no further, the others go on to the app's
+/// shortcuts. The scripts listening on their `document` get each key as a `KeyboardEvent`, unless
+/// a panel has the keys; the active tool script, when it handles keys, gets the plain ones, with
+/// Shift or not: keys with Cmd, Ctrl or Alt stay the app's shortcuts, and so do Space (the Hand
+/// tool) and Escape. The app waits for the answers for as long as a frame waits for a script
+/// ([`FRAME_WAIT`]); keys a busy script hasn't answered then wait for later frames, as do the keys
+/// typed after them.
 pub(crate) fn keys(app: &mut VectorcraftApp, ctx: &egui::Context) {
-    if !(app.scripts.tool.as_ref().is_some_and(|t| t.keys) && app.scripts.active_tool().is_some() && app.session.active().is_some()) {
-        return;
-    }
-    let work = ctx.input_mut(|i| {
-        let mut work = Vec::new();
-        i.events.retain(|e| match e {
-            egui::Event::Key { key, pressed, modifiers, .. }
-                if !(modifiers.command || modifiers.ctrl || modifiers.alt) && !matches!(key, egui::Key::Space | egui::Key::Escape) =>
-            {
-                let (name, character) = paper_key(*key, modifiers.shift);
-                work.push(Work::Key(*pressed, name, character, Modifiers { shift: modifiers.shift, ..Default::default() }));
-                false
-            }
-            _ => true,
-        });
-        work
-    });
-    if !work.is_empty() {
-        to_tool(app, work);
-    }
-}
-
-/// Sends the keys typed on the canvas to the `document` of the scripts listening for them, as
-/// `KeyboardEvent`s, and holds them back from the app until those answered: a key a listener
-/// prevented the default of goes no further. The app waits for the answers for as long as a frame
-/// waits for a script ([`FRAME_WAIT`]); keys a busy script hasn't answered then wait for later
-/// frames, as do the keys typed after them.
-pub(crate) fn document_keys(app: &mut VectorcraftApp, ctx: &egui::Context) {
-    let listening: Vec<u64> = app.scripts.running.iter().chain(&app.scripts.console).filter(|s| s.listening).map(|s| s.id).collect();
-    if listening.is_empty() && app.scripts.held.is_empty() {
+    let listening: Vec<u64> = if crate::panels::key_panel(app).is_none() {
+        app.scripts.running.iter().chain(&app.scripts.console).filter(|s| s.listening).map(|s| s.id).collect()
+    } else {
+        Vec::new()
+    };
+    let handles = app.scripts.tool.as_ref().is_some_and(|t| t.keys) && app.scripts.active_tool().is_some() && app.session.active().is_some();
+    let tool = app.scripts.running.iter().find(|s| s.tool).map(|s| s.id).filter(|_| handles);
+    if listening.is_empty() && tool.is_none() && app.scripts.held.is_empty() {
         return;
     }
     let events = ctx.input_mut(|i| std::mem::take(&mut i.events));
@@ -1292,14 +1275,26 @@ pub(crate) fn document_keys(app: &mut VectorcraftApp, ctx: &egui::Context) {
     let mut typed = false;
     for event in events {
         match event {
-            egui::Event::Key { key, physical_key, pressed, repeat, modifiers } if !listening.is_empty() => {
-                let (name, code) = dom_key(key, physical_key.unwrap_or(key), modifiers.shift);
-                let modifiers = Modifiers { shift: modifiers.shift, control: modifiers.ctrl, alt: modifiers.alt, meta: modifiers.mac_cmd };
-                let work = Key { down: pressed, key: name, code, repeat, modifiers };
-                for script in app.scripts.running.iter_mut().chain(&mut app.scripts.console).filter(|s| s.listening) {
-                    script.queued.push_back(Work::DocumentKey(work.clone()));
+            egui::Event::Key { key, physical_key, pressed, repeat, modifiers }
+                if !listening.is_empty() || tool.is_some() && is_plain(key, modifiers) =>
+            {
+                let mut owing = listening.clone();
+                if !listening.is_empty() {
+                    let (name, code) = dom_key(key, physical_key.unwrap_or(key), modifiers.shift);
+                    let dom = Modifiers { shift: modifiers.shift, control: modifiers.ctrl, alt: modifiers.alt, meta: modifiers.mac_cmd };
+                    let work = Key { down: pressed, key: name, code, repeat, modifiers: dom };
+                    for script in app.scripts.running.iter_mut().chain(&mut app.scripts.console).filter(|s| listening.contains(&s.id)) {
+                        script.queued.push_back(Work::DocumentKey(work.clone()));
+                    }
                 }
-                app.scripts.held.push_back(Held { events: vec![event], owing: listening.clone(), prevented: false });
+                if is_plain(key, modifiers)
+                    && let Some(script) = app.scripts.running.iter_mut().find(|s| Some(s.id) == tool)
+                {
+                    let (name, character) = paper_key(key, modifiers.shift);
+                    script.queued.push_back(Work::Key(pressed, name, character, Modifiers { shift: modifiers.shift, ..Default::default() }));
+                    owing.push(script.id);
+                }
+                app.scripts.held.push_back(Held { events: vec![event], owing, prevented: false });
                 typed = pressed;
             }
             // The text a key types goes with it:
@@ -1328,6 +1323,11 @@ pub(crate) fn document_keys(app: &mut VectorcraftApp, ctx: &egui::Context) {
     ctx.input_mut(|i| i.events = events);
 }
 
+/// Whether the tool script gets `key`: a plain key, with Shift or not, other than Space and Escape.
+fn is_plain(key: egui::Key, modifiers: egui::Modifiers) -> bool {
+    !(modifiers.command || modifiers.ctrl || modifiers.alt) && !matches!(key, egui::Key::Space | egui::Key::Escape)
+}
+
 /// Lets the scripts that owe answers to held keys work on them for up to [`FRAME_WAIT`] together,
 /// and matches their answers with the keys; a script that failed or stopped owes none.
 fn answer_keys(app: &mut VectorcraftApp) {
@@ -1341,11 +1341,12 @@ fn answer_keys(app: &mut VectorcraftApp) {
             report(app, &script.name, &e);
             return false;
         }
+        // A tool script listening on its `document` too owes two answers for a key.
         for held in &mut app.scripts.held {
-            if held.owing.contains(&script.id)
+            while let Some(i) = held.owing.iter().position(|id| *id == script.id)
                 && let Some(prevented) = script.answers.pop_front()
             {
-                held.owing.retain(|id| *id != script.id);
+                held.owing.remove(i);
                 held.prevented |= prevented;
             }
         }
