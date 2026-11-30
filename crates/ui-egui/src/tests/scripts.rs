@@ -96,7 +96,7 @@ fn a_running_script_goes_on_through_an_interaction() {
 fn a_tool_script_draws_with_the_mouse_one_undo_step_per_drag() {
     use vectorcraft_tools::PointerKind::{Down, Drag, Up};
     let (mut app, _) = app();
-    let path = tempfile_path::Path::new("tool.minDistance = 10\nfunction onMouseDrag(event) { new Path.Circle({ center: event.point, radius: 3 }) }");
+    let path = tempfile_path::Path::new("tool.minDistance = 10\nfunction onMouseDrag(event) { Path.circle({ center: event.point, radius: 3 }) }");
     let result = app.run("ui.scriptographerRun", json!({ "path": path.0.to_string_lossy() })).unwrap();
     assert_eq!(result["tool"], true);
     assert!(app.scripts.active_tool().is_some(), "a tool script becomes the active tool");
@@ -179,7 +179,7 @@ fn an_animation_goes_on_after_the_user_moves_its_object() {
 }
 
 /// A tool script that draws a circle where the mouse goes down.
-const TOOL: &str = "function onMouseDown(event) { new Path.Circle({ center: event.point, radius: 5 }) }";
+const TOOL: &str = "function onMouseDown(event) { Path.circle({ center: event.point, radius: 5 }) }";
 
 /// There is one Scriptographer Tool button: running a tool script replaces the one it stood for.
 #[test]
@@ -259,8 +259,8 @@ fn a_document_closes_while_its_script_asks() {
 }
 
 /// A tool script that draws a circle when it runs, and one where the mouse goes down.
-const DRAWING_TOOL: &str = "new Path.Circle({ center: [0, 0], radius: 5 })\n\
-    function onMouseDown(event) { new Path.Circle({ center: event.point, radius: 5 }) }";
+const DRAWING_TOOL: &str = "Path.circle({ center: [0, 0], radius: 5 })\n\
+    function onMouseDown(event) { Path.circle({ center: event.point, radius: 5 }) }";
 
 /// The Scriptographer Tool is global: its script runs once, and draws in whichever document is
 /// active. It stays when a document closes.
@@ -931,7 +931,7 @@ fn new_items_take_the_apps_paint() {
     let (mut app, _) = app();
     app.session.paint.fill = vectorcraft_color::Paint::solid(vectorcraft_color::Color::rgb(1.0, 0.0, 0.0));
     app.session.paint.stroke_width = 3.0;
-    let path = tempfile_path::Path::new("new Path.Circle({ center: [50, 50], radius: 10 })");
+    let path = tempfile_path::Path::new("Path.circle({ center: [50, 50], radius: 10 })");
     app.run("ui.scriptographerRun", json!({ "path": path.0.to_string_lossy() })).unwrap();
     let layer = &app.session.doc().unwrap().doc.layers[0];
     let circle = layer.children().unwrap().last().unwrap();
@@ -1442,7 +1442,7 @@ fn an_effect_changes_nothing_but_what_it_draws() {
     let (mut app, id) = app();
     let path = tempfile_path::Path::new(
         "new Effect({ type: 'meddle', label: 'Meddle', parameters: {}, onApply: function(event) {\n\
-             new Path.Circle({ center: [300, 300], radius: 5 })\n\
+             Path.circle({ center: [300, 300], radius: 5 })\n\
              event.item.name = 'meddled'\n\
              return event.art\n\
          } })\n\
@@ -1471,7 +1471,7 @@ fn an_effect_follows_its_scripts_changes() {
     let (mut app, id) = app();
     let path = tempfile_path::Path::new(&format!(
         "new Effect({{ type: 'square', label: 'Square', parameters: {{ size: {{ value: 1 }} }}, onApply: function(event) {{\n\
-             return new Path.Rectangle({{ point: [0, 0], size: [this.size, this.size], insert: false }})\n\
+             return Path.rectangle({{ point: [0, 0], size: [this.size, this.size], insert: false }})\n\
          }} }})\n\
          var item = project.getItemByKey({id})\n\
          item.addEffect({{ type: 'square' }})\n\
@@ -1796,7 +1796,7 @@ fn double_clicking_the_tool_button_edits_its_options() {
 fn a_tool_scripts_preview_goes_at_the_next_drag() {
     use vectorcraft_tools::PointerKind::{Down, Drag, Up};
     let (mut app, _) = app();
-    let path = tempfile_path::Path::new("function onMouseDrag(event) { new Path.Line(event.downPoint, event.point).removeOnDrag() }");
+    let path = tempfile_path::Path::new("function onMouseDrag(event) { Path.line(event.downPoint, event.point).removeOnDrag() }");
     app.run("ui.scriptographerRun", json!({ "path": path.0.to_string_lossy() })).unwrap();
     for (kind, x) in [(Down, 0.0), (Drag, 15.0), (Drag, 30.0), (Drag, 45.0), (Up, 45.0)] {
         pointer(&mut app, kind, x);
@@ -1888,7 +1888,7 @@ fn scripts_read_and_write_the_clipboard() {
     app.services.clipboard_read = Some(Box::new(|| Some("from the clipboard".into())));
     let path = tempfile_path::Path::new(
         "navigator.clipboard.readText().then(text => {\n\
-             new Path.Circle({ center: [0, 0], radius: 5, name: text })\n\
+             Path.circle({ center: [0, 0], radius: 5, name: text })\n\
              return navigator.clipboard.writeText('from the script')\n\
          })",
     );
