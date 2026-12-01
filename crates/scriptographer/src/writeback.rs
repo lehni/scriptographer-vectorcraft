@@ -14,7 +14,7 @@ use vectorcraft_color::{BlendMode, Color, Gradient, GradientGeom, GradientKind, 
 use vectorcraft_doc::{
     Appearance, Dash, Document, ImageBlob, ImageObject, LayerColor, LineCap, LineJoin, LiveShape, Node, NodeId, NodeKind, Scaling, TextWrap,
 };
-use vectorcraft_geom::{Affine, Anchor, AnchorKind, PathData, Point, SubPath};
+use vectorcraft_geom::{Affine, Anchor, AnchorKind, FillRule, PathData, Point, SubPath};
 
 use crate::binding::{Patch, node, number};
 use crate::effects;
@@ -745,6 +745,13 @@ pub fn apply(node: &mut Node, json: &Json, before: &Json) -> Result<(), Error> {
         }
         NodeKind::Compound { children, .. } => write_compound(children, path),
         _ => {}
+    }
+    let fill_rule =
+        |props: &Json| if props.get("fillRule").and_then(Json::as_str) == Some("evenodd") { FillRule::EvenOdd } else { FillRule::NonZero };
+    if fill_rule(&json[1]) != fill_rule(&before_props)
+        && let NodeKind::Path { rule, .. } | NodeKind::Compound { rule, .. } = &mut node.kind
+    {
+        *rule = fill_rule(&json[1]);
     }
     let mut appearance = (*node.appearance).clone();
     apply_style(&mut appearance, props, &before_props);
