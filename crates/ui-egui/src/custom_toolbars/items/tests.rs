@@ -721,7 +721,7 @@ fn rows_that_list_the_users_own_things_are_left_out() {
     ];
     let custom = CommandRef::with_params("view.snappingPreset", json!({"preset": "custom"}));
     assert!(out.contains(&custom), "the Custom row is left out");
-    let known = |c: &CommandRef| *c == custom || families.iter().any(|f| c.id.starts_with(f)) || menus::lists_plugin(&c.id, &c.params);
+    let known = |c: &CommandRef| *c == custom || families.iter().any(|f| c.id.starts_with(f)) || menus::lists_plugin_or_script(&c.id, &c.params);
     let odd: Vec<_> = out.iter().filter(|c| !known(c)).collect();
     assert!(odd.is_empty(), "{odd:?}");
     let items = menu_bar_items();

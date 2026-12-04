@@ -356,7 +356,7 @@ pub(crate) fn left_out(item: &Item) -> Option<&'static str> {
         crate::scripts_menu::COMMAND if crate::scripts_menu::script_of(id, params).is_some() => None,
         crate::scripts_menu::COMMAND => Some("a script whose path is too long to save"),
         _ if is_custom_preset(&item.command) => Some("a read-only row for switches that match no preset"),
-        _ if menus::lists_plugin(id, params) => Some("an installed plug-in's own item"),
+        _ if menus::lists_plugin_or_script(id, params) => Some("an installed plug-in's or a running script's own item"),
         _ if menus::shows_a_name(id, &item.label) => Some("a row for the user's own file, font, view, selection, library or workspace"),
         _ => None,
     }

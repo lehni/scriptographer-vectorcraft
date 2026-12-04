@@ -16,6 +16,11 @@ const LEFT_OUT: &[(&str, &str, &str)] = &[
     ("ui.libraryPanel.locate", "path", "goes to the command that loads a library of the panel's kind, which the sweep checks"),
     ("ui.quickActions.add", "path", "is a kind of selection"),
     ("ui.quickActions.reset", "path", "is a kind of selection"),
+    ("ui.scriptographerEdit", "path", "is refused to every control request, as `scripts_and_folders_open_in_other_apps_for_a_person_only` checks"),
+    ("ui.scriptographerFolders", "path", "is part of the dialog's field, as `automation_lists_only_the_script_folders_in_its_roots` checks"),
+    ("ui.scriptographerReveal", "path", "is refused to every control request, as `scripts_and_folders_open_in_other_apps_for_a_person_only` checks"),
+    ("ui.scriptographerStop", "path", "is compared with the files of the running scripts"),
+    ("ui.scriptographerTool", "path", "is compared with the files of the running scripts"),
 ];
 
 /// An app and the sender of its control requests.
@@ -70,6 +75,7 @@ fn calls(param: PathParam, p: &str) -> Option<Vec<Value>> {
     let call = match param.id {
         "window.workspace.export" => json!({"name": "W", "path": p}),
         "ui.actionSet.save" => json!({"set": 0, "path": p}),
+        "ui.scriptographerRename" => json!({"path": p, "name": "Renamed"}),
         _ => return None,
     };
     Some(vec![call])

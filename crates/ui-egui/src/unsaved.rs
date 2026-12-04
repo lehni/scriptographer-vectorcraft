@@ -633,6 +633,12 @@ pub(crate) fn close_discarding(app: &mut VectorcraftApp, i: usize) -> Result<Val
     close_now(app, i, front, &By::Other)
 }
 
+/// Quits with nothing unsaved: the scripts' `onShutdown` runs, and no recovery copies are left.
+pub fn quit(app: &mut VectorcraftApp) {
+    crate::scripts::notify(app, "onShutdown");
+    vectorcraft_engine::cmd::recovery::forget_all(&mut app.session);
+}
+
 /// File → Close All (`then` = `closeAll`) or Quit (`quit`): ask about documents with unsaved edits, or
 /// finish once none is left. While files are being written it goes on in a later frame: the reply is
 /// `{pending: "saving"}`.
@@ -674,8 +680,7 @@ fn close_all_then(app: &mut VectorcraftApp, then: Then, by: By) -> Result<Value,
         return Ok(Value::Null);
     }
     if then == Then::Quit {
-        // Nothing unsaved is left: no recovery copies either.
-        vectorcraft_engine::cmd::recovery::forget_all(&mut app.session);
+        quit(app);
         // The host closes the window.
         app.close_waits.finished = true;
         app.status("quit");

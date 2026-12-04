@@ -10890,6 +10890,7 @@ dependencies = [
  "vectorcraft-plugins",
  "vectorcraft-quicklook",
  "vectorcraft-render",
+ "vectorcraft-scriptographer",
  "vectorcraft-svg",
  "vectorcraft-testkit",
  "vectorcraft-text",

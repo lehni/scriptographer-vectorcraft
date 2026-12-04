@@ -426,7 +426,10 @@ pub(crate) mod screen_formats {
     mod tests;
 }
 pub mod script_check;
+pub mod script_folders;
 pub mod script_run;
+pub mod scriptographer_about;
+pub mod scriptographer_script;
 pub use vectorcraft_ui_dialogs::script_window;
 pub mod selection_tool_settings;
 pub mod select_by_path_options {

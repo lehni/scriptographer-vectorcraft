@@ -622,10 +622,17 @@ fn by_key<K: Copy + Eq + Hash, V>(listed: impl IntoIterator<Item = (K, Vec<V>)>)
 }
 
 /// Whether Smart Guides › Object Highlighting outlines anything: not while the view moves (`still` false), under Snap
-/// to Grid or Pixel Preview, or with Smart Guides, Allow Snapping or the option off.
+/// to Grid or Pixel Preview, or with Smart Guides, Allow Snapping or the option off, nor while a Scriptographer tool
+/// script has the mouse instead of the app's tool.
 fn highlights(app: &VectorcraftApp, still: bool) -> bool {
     let (view, prefs) = (&app.ui.view, &app.session.prefs);
-    still && prefs.allow_snapping && view.smart_guides && prefs.object_highlighting && !view.snap_to_grid && !view.pixel_preview
+    still
+        && prefs.allow_snapping
+        && view.smart_guides
+        && prefs.object_highlighting
+        && !view.snap_to_grid
+        && !view.pixel_preview
+        && app.scripts.active_tool().is_none()
 }
 
 /// The outline of the object under the pointer at document point `at`, at view `zoom`, for Smart Guides › Object

@@ -90,6 +90,7 @@ pub static CURSOR_ICONS: AppIcons = AppIcons::new(
         ("cursor-resize-nwse", include_bytes!("../../../assets/cursors/cursor-resize-nwse.svg")),
         ("cursor-resize-v", include_bytes!("../../../assets/cursors/cursor-resize-v.svg")),
         ("cursor-scissors", include_bytes!("../../../assets/cursors/cursor-scissors.svg")),
+        ("cursor-script-pencil", include_bytes!("../../../assets/cursors/cursor-script-pencil.svg")),
         ("cursor-scissors-not-allowed", include_bytes!("../../../assets/cursors/cursor-scissors-not-allowed.svg")),
         ("cursor-select-by-path", include_bytes!("../../../assets/cursors/cursor-select-by-path.svg")),
         ("cursor-shaper", include_bytes!("../../../assets/cursors/cursor-shaper.svg")),
@@ -123,6 +124,8 @@ const BLADE_POINT: Vec2 = Vec2::new(2.9, 22.3);
 const CENTER: Vec2 = Vec2::new(12.0, 12.0);
 /// The bottom of the drop below the paint bucket.
 const BUCKET_DROP: Vec2 = Vec2::new(18.6, 21.6);
+/// The Scriptographer pencil's lead tip.
+const LEAD_TIP: Vec2 = Vec2::new(2.0, 18.0);
 /// The bottom of the drop beside the Live Paint diamond.
 const DIAMOND_DROP: Vec2 = Vec2::new(19.8, 21.9);
 /// The point of the brush's bristles, at its lower left.
@@ -307,6 +310,7 @@ pub fn tool_cursor(c: Cursor) -> cb::Cursor {
         Cursor::ZoomIn => PaintedCursor::zoom(false).into(),
         Cursor::ZoomOut => PaintedCursor::zoom(true).into(),
         Cursor::Eyedropper => tool("pipette", HELD_TIP, None),
+        Cursor::Script => tool("cursor-script-pencil", LEAD_TIP, None),
         Cursor::NotAllowed => tool("cursor-not-allowed", CENTER, None),
         // The window-wide wait pointer of a long operation, not a canvas tool's cursor.
         Cursor::Busy => system(CursorIcon::Progress),
@@ -572,6 +576,7 @@ const GLYPHS: &[Cursor] = &[
     Cursor::SlideAnchor,
     Cursor::SharedEdge,
     Cursor::SmartPen,
+    Cursor::Script,
     Cursor::LineSegment,
     Cursor::Arc,
     Cursor::ThreePointArc,

@@ -46,7 +46,7 @@ fn docked_tools_share_the_icon_rails_flush_frame() {
         let area = h.app.dock_rt.space.as_ref().expect("dock area").area;
         let columns = &h.app.dock_rt.columns;
         let tools = columns.iter().find(|(panel, _)| panel == crate::toolbar::TOOLS).expect("Tools column").1;
-        let icons = columns.iter().find(|(panel, _)| panel == "color").expect("icon column").1;
+        let icons = columns.iter().find(|(panel, _)| panel == crate::panels::scriptographer::ID).expect("icon column").1;
         assert_eq!(tools.min, area.min, "Tools begins at the dock's outer corner");
         assert_eq!(tools.right(), h.canvas().left(), "the canvas begins at the Tools edge");
         assert_eq!(tools.bottom(), area.bottom(), "Tools extends to the bottom chrome");

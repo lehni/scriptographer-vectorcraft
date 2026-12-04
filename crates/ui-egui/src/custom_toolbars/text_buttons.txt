@@ -54,3 +54,5 @@ help.discord
 help.github
 help.safeMode
 help.website
+ui.scriptographerAbout
+ui.scriptographerPaperReference

@@ -202,6 +202,7 @@ const OWN_FILES: &[(&str, &str)] = &[
     ("crates/engine/src/store.rs", "the preferences folder; the callers of `open_plain` and `open_no_link` check the open file"),
     ("crates/engine/src/store/grant_keys.rs", "the preferences folder"),
     ("crates/ui-dialogs/src/preview_folders.rs", "the folders of browser previews"),
+    ("crates/ui-egui/src/script_examples.rs", "the folder of the Scriptographer panel's Examples"),
 ];
 
 /// Fails when shipped code reads or writes a file directly in a way that [`DIRECT`] does not allow.

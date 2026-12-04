@@ -51,6 +51,7 @@ mod script_print;
 mod script_run;
 mod script_window;
 mod script_workspaces;
+mod scriptographer;
 mod scripts_menu;
 mod selectall;
 pub(super) mod svg;

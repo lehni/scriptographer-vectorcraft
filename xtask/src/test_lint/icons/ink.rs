@@ -32,7 +32,11 @@ pub(super) struct Small {
 
 /// The app's drawings that are small by design. Every other drawing needs [`LEAST`] units.
 pub(super) const SMALL: &[Small] = &[
-    Small { why: "a chevron beside a label or a list", names: &["chevron-down", "chevron-left", "chevron-right", "chevrons-left", "chevrons-right"] },
+    Small {
+        why: "a chevron beside a label or a list",
+        names: &["chevron-down", "chevron-left", "chevron-right", "chevrons-left", "chevrons-right", "chevron-up"],
+    },
+    Small { why: "a prompt, no larger than the letters it stands for", names: &["terminal"] },
     Small { why: "a plain sign", names: &["minus", "plus", "x"] },
     Small { why: "the dots or the lines of a menu button", names: &["ellipsis", "menu"] },
     Small { why: "a plain arrow that shows a direction", names: &["dc-arrow-down", "dc-arrow-left", "dc-arrow-right", "dc-arrow-up"] },

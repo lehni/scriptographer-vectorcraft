@@ -82,6 +82,8 @@ pub(super) fn place(id: &str) -> Option<Place> {
         panels::css_properties::ID | panels::svg_interactivity::ID | panels::svg_source::ID | panels::script_console::ID | panels::variables::ID => {
             Place::Grouped(WEB_AND_SCRIPTING)
         }
+        // Window › Scriptographer opens these.
+        panels::scriptographer::ID | panels::scriptographer_console::ID => Place::Unlisted,
         // The Actions panel, the Help menu and the add-ons' own menus open these.
         panels::action_studio::ID
         | panels::discover::ID
@@ -172,8 +174,24 @@ fn panel_rows(listed: &Listed) -> Vec<Node> {
         sort_by_localized_label(&mut panels, lang);
         rows.push(sub(name, panels));
     }
+    rows.push(scriptographer_menu());
     sort_by_localized_label(&mut rows, lang);
     rows
+}
+
+/// Window › Scriptographer, in both layouts.
+fn scriptographer_menu() -> Node {
+    let panel = |label: &str, id: &str| cp(label, "window.panel", json!({ "panel": id, "toggle": true }));
+                sub(
+                    "Scriptographer",
+                    vec![
+                        panel("Scriptographer", crate::panels::scriptographer::ID),
+                        panel("Scriptographer Console", crate::panels::scriptographer_console::ID),
+                        Sep,
+                        c("Run Script…", "ui.scriptographerRun"),
+                        c("Stop Running Scripts", "ui.scriptographerStop"),
+                    ],
+                )
 }
 
 /// Window › Arrange.

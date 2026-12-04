@@ -142,6 +142,8 @@ fn pump_dialogs(app: &mut VectorcraftApp, ctx: &egui::Context) {
         super::confirm::pump,
         crate::unsaved::pump,
         crate::closed_docs::pump,
+        super::script_folders::pump,
+        super::scriptographer_about::pump,
         super::safe_mode::pump,
         crate::updates_ui::pump,
         super::profile_mismatch::pump,
