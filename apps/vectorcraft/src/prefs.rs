@@ -28,6 +28,12 @@ fn parse_legacy_slot(slots: &[Result<Option<&[u8]>, &std::io::Error>]) -> Result
     }
 }
 
+/// The user's documents folder: `Documents` in their home folder.
+pub(crate) fn documents_dir() -> Option<PathBuf> {
+    let home = std::env::var_os(if cfg!(windows) { "USERPROFILE" } else { "HOME" }).filter(|h| !h.is_empty())?;
+    Some(PathBuf::from(home).join("Documents"))
+}
+
 /// Where the log files live: `logs` in the preferences folder (see `logging`).
 pub(crate) fn log_dir() -> Option<PathBuf> {
     Some(prefs_dir::prefs_dir()?.join("logs"))

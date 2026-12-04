@@ -40,6 +40,7 @@ pub static CURSOR_ICONS: AppIcons = AppIcons::new(
         ("cursor-resize-nesw", include_bytes!("../../../assets/cursors/cursor-resize-nesw.svg")),
         ("cursor-resize-nwse", include_bytes!("../../../assets/cursors/cursor-resize-nwse.svg")),
         ("cursor-resize-v", include_bytes!("../../../assets/cursors/cursor-resize-v.svg")),
+        ("cursor-script-pencil", include_bytes!("../../../assets/cursors/cursor-script-pencil.svg")),
         ("cursor-type-vertical", include_bytes!("../../../assets/cursors/cursor-type-vertical.svg")),
     ],
 );
@@ -58,6 +59,8 @@ const CENTER: Vec2 = Vec2::new(12.0, 12.0);
 const BUCKET_DROP: Vec2 = Vec2::new(20.0, 22.0);
 /// The bottom of the drop beside the Live Paint diamond.
 const DIAMOND_DROP: Vec2 = Vec2::new(20.0, 18.0);
+/// The Scriptographer pencil's lead tip.
+const LEAD_TIP: Vec2 = Vec2::new(2.0, 18.0);
 /// The middle of the brush's bristle edge, at its lower left.
 const BRISTLE_TIP: Vec2 = Vec2::new(6.0, 17.5);
 
@@ -131,6 +134,7 @@ pub fn tool_cursor(c: Cursor) -> cb::Cursor {
         Cursor::ZoomIn => PaintedCursor::zoom(false).into(),
         Cursor::ZoomOut => PaintedCursor::zoom(true).into(),
         Cursor::Eyedropper => tool("pipette", PIPETTE_TIP, None),
+        Cursor::Script => tool("cursor-script-pencil", LEAD_TIP, None),
         Cursor::NotAllowed => tool("cursor-not-allowed", CENTER, None),
         // The window-wide wait pointer of a long operation, not a canvas tool's cursor.
         Cursor::Busy => system(CursorIcon::Progress),
@@ -276,7 +280,7 @@ pub(crate) fn trimmed_image(image: &egui::CustomCursorImage) -> Option<egui::Cus
 
 /// Every cursor with a look: its own, or the one it borrows.
 #[cfg(test)]
-const GLYPHS: [Cursor; 100] = [
+const GLYPHS: [Cursor; 101] = [
     Cursor::Hand,
     Cursor::HandGrab,
     Cursor::ZoomIn,
@@ -377,6 +381,7 @@ const GLYPHS: [Cursor; 100] = [
     Cursor::SlideAnchor,
     Cursor::SharedEdge,
     Cursor::SmartPen,
+    Cursor::Script,
 ];
 
 #[cfg(test)]

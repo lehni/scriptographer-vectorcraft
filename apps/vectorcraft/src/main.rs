@@ -48,6 +48,8 @@ mod logging;
 mod mac_color_space;
 #[cfg(target_os = "macos")]
 mod mac_fonts;
+#[cfg(target_os = "macos")]
+mod mac_pointer_times;
 mod mac_tablet;
 #[cfg(target_os = "macos")]
 mod mac_window;
@@ -75,6 +77,8 @@ mod windows_cores;
 mod windows_display_size;
 mod windows_stylus;
 mod windows_symbol_chars;
+#[cfg(windows)]
+mod windows_trash;
 mod windows_wintab;
 mod xwayland;
 
@@ -681,6 +685,8 @@ fn main() -> std::process::ExitCode {
     system_fonts::install();
     #[cfg(target_os = "macos")]
     mac_fonts::install();
+    #[cfg(target_os = "macos")]
+    mac_pointer_times::install();
     // VectorCraft's own Fonts folder, which text.addFontFiles copies fonts into.
     prefs_dir::install_fonts();
     // Language packs: installs and index fetches run on their own threads, so the window keeps
@@ -1025,6 +1031,17 @@ fn main() -> std::process::ExitCode {
                 // preferences, such as agents' test runs, unless the recoveryFolder preference is set).
                 if std::env::var_os("VECTORCRAFT_NO_PREFS").is_none() {
                     app.session.recovery.set_default_folder(folder("Data Recovery"));
+                }
+                // Scriptographer scripts' `localStorage`, likewise, what they import from the web,
+                // and the Examples; the first run also makes "My Scripts" in the user's documents.
+                if prefs_enabled() {
+                    let dir = |name: &str| prefs_dir::prefs_dir().map(|d| d.join(name));
+                    app.ui.scriptographer_storage = dir("Scriptographer Storage");
+                    app.ui.scriptographer_cache = dir("Scriptographer Cache");
+                    if let Some(examples) = dir("Scriptographer Examples") {
+                        let my_scripts = prefs::documents_dir().map(|d| d.join("Scriptographer"));
+                        vectorcraft_ui_egui::set_up_script_folders(&mut app, &examples, my_scripts.as_deref());
+                    }
                 }
                 let graphics_loss = GraphicsLoss::default();
                 #[cfg(feature = "wgpu")]
