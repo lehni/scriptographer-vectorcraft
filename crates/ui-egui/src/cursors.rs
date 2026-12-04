@@ -34,6 +34,7 @@ pub static CURSOR_ICONS: AppIcons = AppIcons::new(
         ("cursor-pen-join", include_bytes!("../../../assets/cursors/cursor-pen-join.svg")),
         ("cursor-pen-new", include_bytes!("../../../assets/cursors/cursor-pen-new.svg")),
         ("cursor-reshape-segment", include_bytes!("../../../assets/cursors/cursor-reshape-segment.svg")),
+        ("cursor-script-pencil", include_bytes!("../../../assets/cursors/cursor-script-pencil.svg")),
     ],
 );
 
@@ -49,6 +50,8 @@ const BLADE_POINT: Vec2 = Vec2::new(20.0, 4.0);
 const BUCKET_DROP: Vec2 = Vec2::new(20.0, 22.0);
 /// The bottom of the drop beside the Live Paint diamond.
 const DIAMOND_DROP: Vec2 = Vec2::new(20.0, 18.0);
+/// The Scriptographer pencil's lead tip.
+const LEAD_TIP: Vec2 = Vec2::new(2.0, 18.0);
 /// The middle of the brush's bristle edge, at its lower left.
 const BRISTLE_TIP: Vec2 = Vec2::new(6.0, 17.5);
 
@@ -121,6 +124,7 @@ pub fn tool_cursor(c: Cursor) -> cb::Cursor {
         Cursor::ZoomIn => PaintedCursor::zoom(false).into(),
         Cursor::ZoomOut => PaintedCursor::zoom(true).into(),
         Cursor::Eyedropper => tool("pipette", PIPETTE_TIP, None),
+        Cursor::Script => tool("cursor-script-pencil", LEAD_TIP, None),
         Cursor::NotAllowed => system(CursorIcon::NotAllowed),
         Cursor::Busy => system(CursorIcon::Progress),
         Cursor::AddStop => badged(CursorBadge::Add),
@@ -196,7 +200,7 @@ pub(crate) fn request_busy(app: &crate::VectorcraftApp, ctx: &egui::Context) {
 
 /// Every cursor with a look: its own, or the one it borrows.
 #[cfg(test)]
-const GLYPHS: [Cursor; 100] = [
+const GLYPHS: [Cursor; 101] = [
     Cursor::Hand,
     Cursor::HandGrab,
     Cursor::ZoomIn,
@@ -297,6 +301,7 @@ const GLYPHS: [Cursor; 100] = [
     Cursor::SlideAnchor,
     Cursor::SharedEdge,
     Cursor::SmartPen,
+    Cursor::Script,
 ];
 
 #[cfg(test)]

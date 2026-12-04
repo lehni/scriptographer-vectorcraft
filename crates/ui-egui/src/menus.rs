@@ -86,7 +86,7 @@ pub use invoke::{click_target, invoke};
 pub(crate) use labels::effect_item_label;
 pub(crate) use labels::shows_a_name;
 pub use labels::{CONTEXT_LABELS, DYNAMIC_LABELS, display_label, dynamic_label, item_shortcut, menu_strings};
-pub(crate) use labels::{holds_plugin_commands, item_shortcut_in, lists_plugin};
+pub(crate) use labels::{holds_plugin_commands, item_shortcut_in, lists_plugin_or_script};
 pub(crate) use model::{MAC_LABELS, home_key, home_showing};
 pub use run::{check_params, run_ui_command};
 pub(crate) use run::{normalize_panel, opt_bool, opt_index, opt_number};
