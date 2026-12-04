@@ -873,8 +873,18 @@ fn settle(app: &mut VectorcraftApp, script: &mut Running, until: Instant) -> Opt
                 #[cfg(not(target_arch = "wasm32"))]
                 return None;
             }
-            Reply::Done { output, error, wake, effects, tool, keys, palettes, open, listening, keep_alive, overlay, .. } => {
+            Reply::Done { output, error, wake, effects, tool, keys, palettes, open, listening, keep_alive, overlay, view, layer } => {
                 show_output(app, output);
+                // What the script changed of its window's view and its project's active layer goes
+                // back to the document's window and current layer.
+                if let Some(matrix) = view.filter(|_| script.uid.is_some() && script.uid == app.session.active().map(|d| d.uid)) {
+                    set_view(app, matrix);
+                }
+                if let (Some(layer), Some(uid)) = (layer, script.uid)
+                    && let Err(e) = run_in(app, uid, "layer.setCurrent", json!({ "id": layer.0 }))
+                {
+                    failed.get_or_insert(e);
+                }
                 script.busy = None;
                 // Counted from now: the runtime says how many milliseconds until its next turn.
                 script.wake = wake.and_then(|ms| Duration::try_from_secs_f64(ms.max(0.0) / 1000.0).ok()).map(|wait| Instant::now() + wait);
@@ -1711,6 +1721,29 @@ fn write_back(
         }
     }
     Ok(())
+}
+
+/// Sets the active document's window to show the view a script set: its doc-to-view `matrix`
+/// (`[a, b, c, d, tx, ty]`, in the canvas's points) as a zoom, the point at the canvas's centre and
+/// a rotation, through the view commands.
+fn set_view(app: &mut VectorcraftApp, matrix: [f64; 6]) {
+    let Some(canvas) = app.scripts.view else {
+        return;
+    };
+    let scale = matrix[0].hypot(matrix[1]);
+    let to_view = Affine::new(matrix);
+    if !(scale.is_finite() && scale > 0.0 && to_view.determinant().abs() > f64::EPSILON) {
+        return;
+    }
+    let center = to_view.inverse() * Point::new(canvas.width / 2.0, canvas.height / 2.0);
+    // The window's zoom counts before the interface's scaling, the canvas's after it.
+    let percent = crate::state::zoom_display_percent(scale * f64::from(app.ui_scaling()), app.print_ppi());
+    let angle = matrix[1].atan2(matrix[0]).to_degrees();
+    for (id, params) in [("view.setZoom", json!({ "zoom": percent, "center": [center.x, center.y] })), ("view.rotate", json!({ "angle": angle }))] {
+        if let Err(e) = app.run(id, params) {
+            app.status(e);
+        }
+    }
 }
 
 /// Runs the command `id` in the document `uid`: as the app runs it in the active document, and in
