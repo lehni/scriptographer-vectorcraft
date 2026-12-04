@@ -10,57 +10,59 @@ license = "MIT OR Apache-2.0"
 rust-version = "1.95"
 
 [workspace.dependencies]
-craft-cms = { git = "https://github.com/storytold/craft-libs", rev = "4c330f6bd1f38dd536f830483ea9618db2cb2bd8" }
-craft-pdf = { git = "https://github.com/storytold/craft-libs", rev = "4c330f6bd1f38dd536f830483ea9618db2cb2bd8", default-features = false, features = ["interpret", "write"] }
-craft-docpath = { version = "0.1.0", git = "https://github.com/storytold/craft-libs", rev = "4c330f6bd1f38dd536f830483ea9618db2cb2bd8" }
-craft-proof = { git = "https://github.com/storytold/craft-libs", rev = "4c330f6bd1f38dd536f830483ea9618db2cb2bd8" }
+# Scriptographer: craft-libs is storytold's 4c330f6 with storytold/craft-libs#5398 (a rename that keeps a file's
+# extension) from lehni/craft-libs, until VectorCraft's pin includes it.
+craft-cms = { git = "https://github.com/lehni/craft-libs", rev = "8ff5a702ce3843b98b208fabac5bdad438b3c0ed" }
+craft-pdf = { git = "https://github.com/lehni/craft-libs", rev = "8ff5a702ce3843b98b208fabac5bdad438b3c0ed", default-features = false, features = ["interpret", "write"] }
+craft-docpath = { version = "0.1.0", git = "https://github.com/lehni/craft-libs", rev = "8ff5a702ce3843b98b208fabac5bdad438b3c0ed" }
+craft-proof = { git = "https://github.com/lehni/craft-libs", rev = "8ff5a702ce3843b98b208fabac5bdad438b3c0ed" }
 # Language packs: the Craft apps' shared font store installs them (#4936).
-craft-font-store = { git = "https://github.com/storytold/craft-libs", rev = "4c330f6bd1f38dd536f830483ea9618db2cb2bd8" }
-craft-font-catalog = { git = "https://github.com/storytold/craft-libs", rev = "4c330f6bd1f38dd536f830483ea9618db2cb2bd8" }
+craft-font-store = { git = "https://github.com/lehni/craft-libs", rev = "8ff5a702ce3843b98b208fabac5bdad438b3c0ed" }
+craft-font-catalog = { git = "https://github.com/lehni/craft-libs", rev = "8ff5a702ce3843b98b208fabac5bdad438b3c0ed" }
 # The `.vectorcraft` envelope: its members, version, embedded images and the data after the JSON.
-craft-vectorcraft-format = { git = "https://github.com/storytold/craft-libs", rev = "4c330f6bd1f38dd536f830483ea9618db2cb2bd8" }
-craft-gzip = { git = "https://github.com/storytold/craft-libs", rev = "4c330f6bd1f38dd536f830483ea9618db2cb2bd8" }
+craft-vectorcraft-format = { git = "https://github.com/lehni/craft-libs", rev = "8ff5a702ce3843b98b208fabac5bdad438b3c0ed" }
+craft-gzip = { git = "https://github.com/lehni/craft-libs", rev = "8ff5a702ce3843b98b208fabac5bdad438b3c0ed" }
 # `.pcraft` documents: their manifest, full-size composite, preview, layer pixels and ICC profile.
-craft-doc = { git = "https://github.com/storytold/craft-libs", rev = "4c330f6bd1f38dd536f830483ea9618db2cb2bd8", features = ["pcraft-pixels"] }
+craft-doc = { git = "https://github.com/lehni/craft-libs", rev = "8ff5a702ce3843b98b208fabac5bdad438b3c0ed", features = ["pcraft-pixels"] }
 # Native Affinity documents (craft-libs#914).
-craft-affinity = { git = "https://github.com/storytold/craft-libs", rev = "4c330f6bd1f38dd536f830483ea9618db2cb2bd8" }
+craft-affinity = { git = "https://github.com/lehni/craft-libs", rev = "8ff5a702ce3843b98b208fabac5bdad438b3c0ed" }
 # Bounded CDR (v1-v27) and CMX (32-bit) reader (craft-libs#778).
-craft-cdr = { git = "https://github.com/storytold/craft-libs", rev = "4c330f6bd1f38dd536f830483ea9618db2cb2bd8" }
+craft-cdr = { git = "https://github.com/lehni/craft-libs", rev = "8ff5a702ce3843b98b208fabac5bdad438b3c0ed" }
 # SVG parsing, limits, SVGZ and writer (craft-libs#778).
-craft-svg = { git = "https://github.com/storytold/craft-libs", rev = "4c330f6bd1f38dd536f830483ea9618db2cb2bd8", features = ["tree"] }
-craft-mime = { git = "https://github.com/storytold/craft-libs", rev = "4c330f6bd1f38dd536f830483ea9618db2cb2bd8" }
+craft-svg = { git = "https://github.com/lehni/craft-libs", rev = "8ff5a702ce3843b98b208fabac5bdad438b3c0ed", features = ["tree"] }
+craft-mime = { git = "https://github.com/lehni/craft-libs", rev = "8ff5a702ce3843b98b208fabac5bdad438b3c0ed" }
 # EPS container, previews, ASCII85 and DSC comments (craft-libs#778).
-craft-eps = { git = "https://github.com/storytold/craft-libs", rev = "4c330f6bd1f38dd536f830483ea9618db2cb2bd8" }
+craft-eps = { git = "https://github.com/lehni/craft-libs", rev = "8ff5a702ce3843b98b208fabac5bdad438b3c0ed" }
 # DXF tags, reader and writer (craft-libs#778, #926, #927).
-craft-plotter = { git = "https://github.com/storytold/craft-libs", rev = "4c330f6bd1f38dd536f830483ea9618db2cb2bd8" }
-craft-dxf = { git = "https://github.com/storytold/craft-libs", rev = "4c330f6bd1f38dd536f830483ea9618db2cb2bd8" }
+craft-plotter = { git = "https://github.com/lehni/craft-libs", rev = "8ff5a702ce3843b98b208fabac5bdad438b3c0ed" }
+craft-dxf = { git = "https://github.com/lehni/craft-libs", rev = "8ff5a702ce3843b98b208fabac5bdad438b3c0ed" }
 # DWG to DXF bytes, in a child process on desktop builds (acadrust 0.6.6, MPL-2.0, unmodified).
-craft-dwg = { git = "https://github.com/storytold/craft-libs", rev = "4c330f6bd1f38dd536f830483ea9618db2cb2bd8" }
+craft-dwg = { git = "https://github.com/lehni/craft-libs", rev = "8ff5a702ce3843b98b208fabac5bdad438b3c0ed" }
 # WMF, EMF and EMF+ reader (craft-libs#778).
-craft-metafile = { git = "https://github.com/storytold/craft-libs", rev = "4c330f6bd1f38dd536f830483ea9618db2cb2bd8" }
-craft-xml = { git = "https://github.com/storytold/craft-libs", rev = "4c330f6bd1f38dd536f830483ea9618db2cb2bd8" }
-craft-image-codecs = { git = "https://github.com/storytold/craft-libs", rev = "4c330f6bd1f38dd536f830483ea9618db2cb2bd8" }
-craft-gif = { git = "https://github.com/storytold/craft-libs", rev = "4c330f6bd1f38dd536f830483ea9618db2cb2bd8" }
-craft-tiff = { git = "https://github.com/storytold/craft-libs", rev = "4c330f6bd1f38dd536f830483ea9618db2cb2bd8" }
-craft-ps = { git = "https://github.com/storytold/craft-libs", rev = "4c330f6bd1f38dd536f830483ea9618db2cb2bd8", default-features = false, features = ["read", "write"] }
-craft-psd = { git = "https://github.com/storytold/craft-libs", rev = "4c330f6bd1f38dd536f830483ea9618db2cb2bd8" }
-craft-stream-codecs = { git = "https://github.com/storytold/craft-libs", rev = "4c330f6bd1f38dd536f830483ea9618db2cb2bd8" }
-craft-jxl = { git = "https://github.com/storytold/craft-libs", rev = "4c330f6bd1f38dd536f830483ea9618db2cb2bd8" }
-craft-codepage = { git = "https://github.com/storytold/craft-libs", rev = "4c330f6bd1f38dd536f830483ea9618db2cb2bd8" }
+craft-metafile = { git = "https://github.com/lehni/craft-libs", rev = "8ff5a702ce3843b98b208fabac5bdad438b3c0ed" }
+craft-xml = { git = "https://github.com/lehni/craft-libs", rev = "8ff5a702ce3843b98b208fabac5bdad438b3c0ed" }
+craft-image-codecs = { git = "https://github.com/lehni/craft-libs", rev = "8ff5a702ce3843b98b208fabac5bdad438b3c0ed" }
+craft-gif = { git = "https://github.com/lehni/craft-libs", rev = "8ff5a702ce3843b98b208fabac5bdad438b3c0ed" }
+craft-tiff = { git = "https://github.com/lehni/craft-libs", rev = "8ff5a702ce3843b98b208fabac5bdad438b3c0ed" }
+craft-ps = { git = "https://github.com/lehni/craft-libs", rev = "8ff5a702ce3843b98b208fabac5bdad438b3c0ed", default-features = false, features = ["read", "write"] }
+craft-psd = { git = "https://github.com/lehni/craft-libs", rev = "8ff5a702ce3843b98b208fabac5bdad438b3c0ed" }
+craft-stream-codecs = { git = "https://github.com/lehni/craft-libs", rev = "8ff5a702ce3843b98b208fabac5bdad438b3c0ed" }
+craft-jxl = { git = "https://github.com/lehni/craft-libs", rev = "8ff5a702ce3843b98b208fabac5bdad438b3c0ed" }
+craft-codepage = { git = "https://github.com/lehni/craft-libs", rev = "8ff5a702ce3843b98b208fabac5bdad438b3c0ed" }
 # The metallic-roughness BRDF and environment light the 3D effects' Roughness and Metallic shade with.
-craft-pbr = { git = "https://github.com/storytold/craft-libs", rev = "4c330f6bd1f38dd536f830483ea9618db2cb2bd8" }
+craft-pbr = { git = "https://github.com/lehni/craft-libs", rev = "8ff5a702ce3843b98b208fabac5bdad438b3c0ed" }
 # The CPU rasterizer that draws a 3D effect's Render Settings › Rendered image: depth-buffered triangles, shadow maps.
-craft-raster3d = { git = "https://github.com/storytold/craft-libs", rev = "4c330f6bd1f38dd536f830483ea9618db2cb2bd8" }
+craft-raster3d = { git = "https://github.com/lehni/craft-libs", rev = "8ff5a702ce3843b98b208fabac5bdad438b3c0ed" }
 # The framework facade (`craft::ui`, `craft::settings`, `craft::platform`, ...). No default features: each crate names
 # the members it imports.
-craft = { git = "https://github.com/storytold/craft-libs", rev = "4c330f6bd1f38dd536f830483ea9618db2cb2bd8" }
+craft = { git = "https://github.com/lehni/craft-libs", rev = "8ff5a702ce3843b98b208fabac5bdad438b3c0ed" }
 # Below the egui layer, so not through the facade: the colour harmony rules and their settings (craft-color-ui
 # without its `ui` feature), the colour type they work in, and the craft-fonts tables the text crate's build writes.
-craft-color-ui = { git = "https://github.com/storytold/craft-libs", rev = "4c330f6bd1f38dd536f830483ea9618db2cb2bd8" }
-craft-theme = { git = "https://github.com/storytold/craft-libs", rev = "4c330f6bd1f38dd536f830483ea9618db2cb2bd8" }
-craft-fonts-build = { git = "https://github.com/storytold/craft-libs", rev = "4c330f6bd1f38dd536f830483ea9618db2cb2bd8" }
+craft-color-ui = { git = "https://github.com/lehni/craft-libs", rev = "8ff5a702ce3843b98b208fabac5bdad438b3c0ed" }
+craft-theme = { git = "https://github.com/lehni/craft-libs", rev = "8ff5a702ce3843b98b208fabac5bdad438b3c0ed" }
+craft-fonts-build = { git = "https://github.com/lehni/craft-libs", rev = "8ff5a702ce3843b98b208fabac5bdad438b3c0ed" }
 # Nightly profile isolation, launch protocol, and security fence.
-craft-nightly = { git = "https://github.com/storytold/craft-libs", rev = "4c330f6bd1f38dd536f830483ea9618db2cb2bd8" }
+craft-nightly = { git = "https://github.com/lehni/craft-libs", rev = "8ff5a702ce3843b98b208fabac5bdad438b3c0ed" }
 # internal
 vectorcraft-geom = { path = "crates/geom" }
 vectorcraft-color = { path = "crates/color" }
@@ -204,13 +206,13 @@ lto = "thin"
 codegen-units = 1
 
 [patch.crates-io]
-hayro-syntax = { git = "https://github.com/storytold/craft-libs", rev = "4c330f6bd1f38dd536f830483ea9618db2cb2bd8" }
-hayro-interpret = { git = "https://github.com/storytold/craft-libs", rev = "4c330f6bd1f38dd536f830483ea9618db2cb2bd8" }
-hayro-jbig2 = { git = "https://github.com/storytold/craft-libs", rev = "4c330f6bd1f38dd536f830483ea9618db2cb2bd8" }
-hayro-cmap = { git = "https://github.com/storytold/craft-libs", rev = "4c330f6bd1f38dd536f830483ea9618db2cb2bd8" }
-hayro-postscript = { git = "https://github.com/storytold/craft-libs", rev = "4c330f6bd1f38dd536f830483ea9618db2cb2bd8" }
-krilla = { git = "https://github.com/storytold/craft-libs", rev = "4c330f6bd1f38dd536f830483ea9618db2cb2bd8" }
-linesweeper = { git = "https://github.com/storytold/craft-libs", rev = "4c330f6bd1f38dd536f830483ea9618db2cb2bd8" }
+hayro-syntax = { git = "https://github.com/lehni/craft-libs", rev = "8ff5a702ce3843b98b208fabac5bdad438b3c0ed" }
+hayro-interpret = { git = "https://github.com/lehni/craft-libs", rev = "8ff5a702ce3843b98b208fabac5bdad438b3c0ed" }
+hayro-jbig2 = { git = "https://github.com/lehni/craft-libs", rev = "8ff5a702ce3843b98b208fabac5bdad438b3c0ed" }
+hayro-cmap = { git = "https://github.com/lehni/craft-libs", rev = "8ff5a702ce3843b98b208fabac5bdad438b3c0ed" }
+hayro-postscript = { git = "https://github.com/lehni/craft-libs", rev = "8ff5a702ce3843b98b208fabac5bdad438b3c0ed" }
+krilla = { git = "https://github.com/lehni/craft-libs", rev = "8ff5a702ce3843b98b208fabac5bdad438b3c0ed" }
+linesweeper = { git = "https://github.com/lehni/craft-libs", rev = "8ff5a702ce3843b98b208fabac5bdad438b3c0ed" }
 # skrifa 0.44 (epaint, glifo, usvg) with the automatic hinter's long blue-zone exit (craft-libs vendor/skrifa).
 # It stays at this rev until craft-libs#5222 merges.
 skrifa = { git = "https://github.com/storytold/craft-libs", rev = "37d0532f42eb3421769c8a454e3e25a20fbcff97" }
