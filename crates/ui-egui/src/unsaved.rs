@@ -81,6 +81,12 @@ pub fn close(app: &mut VectorcraftApp, i: usize) -> Result<Value, String> {
     if dirty { ask(app, i, Then::Close) } else { close_now(app, i, None) }
 }
 
+/// Quits with nothing unsaved: the scripts' `onShutdown` runs, and no recovery copies are left.
+pub fn quit(app: &mut VectorcraftApp) {
+    crate::scripts::notify(app, "onShutdown");
+    vectorcraft_engine::cmd::recovery::forget_all(&mut app.session);
+}
+
 /// File → Close All (`then` = `closeAll`) or Quit (`quit`): ask about the modified documents, or
 /// finish once none is left.
 pub fn close_all(app: &mut VectorcraftApp, then: &str) -> Result<Value, String> {
@@ -91,8 +97,7 @@ pub fn close_all(app: &mut VectorcraftApp, then: &str) -> Result<Value, String> 
         return ask(app, i, then);
     }
     if then == Then::Quit {
-        // Nothing unsaved is left: no recovery copies either.
-        vectorcraft_engine::cmd::recovery::forget_all(&mut app.session);
+        quit(app);
         // The host closes the window.
         app.ui.status = "quit".into();
         return Ok(Value::Null);

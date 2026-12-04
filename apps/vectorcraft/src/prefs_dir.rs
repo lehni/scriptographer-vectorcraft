@@ -147,6 +147,17 @@ pub fn attach_bevels(session: &mut vectorcraft_engine::Session) {
     }
 }
 
+/// Keep the Scriptographer scripts' `localStorage`, what they import from the web and the Examples
+/// in folders next to the settings. The first run also makes "My Scripts" in the user's documents.
+pub fn attach_scriptographer_folders(app: &mut vectorcraft_ui_egui::VectorcraftApp) {
+    app.ui.scriptographer_storage = store_dir("Scriptographer Storage");
+    app.ui.scriptographer_cache = store_dir("Scriptographer Cache");
+    if let Some(examples) = store_dir("Scriptographer Examples") {
+        let my_scripts = crate::prefs::documents_dir().map(|d| d.join("Scriptographer"));
+        vectorcraft_ui_egui::set_up_script_folders(app, &examples, my_scripts.as_deref());
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
