@@ -158,6 +158,11 @@ fn rows_key(app: &VectorcraftApp, input: Option<u64>) -> u64 {
 /// changed (the framework builds the first one after the first frame's menus), the rows that read
 /// their shortcuts from it get them again ([`refresh_shortcuts`]).
 pub(crate) fn refresh(app: &mut VectorcraftApp, ctx: &egui::Context) {
+    // Each step of a drag with a tool script is a change of the document, nothing the menus show;
+    // they're brought up to date as it ends.
+    if app.scripts.is_dragging() && app.menus.key.is_some() {
+        return;
+    }
     let target = Target::of_shell(&WindowHost::of(ctx).shell());
     let press = last_press(app, ctx);
     let key = rows_key(app, press);

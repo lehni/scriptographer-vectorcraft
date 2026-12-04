@@ -606,6 +606,9 @@ impl CanvasTool for SessionTool<'_> {
     fn cursor(&self, cx: &ToolContext<'_>) -> Cursor {
         self.send_samples();
         let Some(space) = cx.space() else { return tool_cursor(vectorcraft_tools::Cursor::Arrow) };
+        if let Some(c) = crate::scripts::cursor(&self.app()) {
+            return tool_cursor(if cx.precise() { c.precise() } else { c });
+        }
         let at = cx.pointer.map_or(Point::ZERO, |p| space.view.to_doc(p.pos));
         let mods = tool_mods(cx.mods, cx.held(Key::Space));
         let mut app = self.app();
@@ -633,7 +636,9 @@ impl CanvasTool for SessionTool<'_> {
 
     fn takes_every_move(&self) -> bool {
         let app = self.app();
+        // A Scriptographer tool script gets every move too, as scripts do in browsers.
         app.session.tool_wants_samples()
+            || app.scripts.active_tool().is_some()
             || app.session.active().is_some_and(|st| st.interaction.as_ref().is_some_and(|i| i.label == "Move" || i.label == "Copy"))
     }
 
@@ -778,6 +783,9 @@ pub(crate) fn run(app: &mut VectorcraftApp, ui: &mut Ui, pass: &ToolPass) -> Too
         response
     };
     resume_carry(app, ui, pass, carry);
+    // The tool script gets this pass's pointer events together.
+    let (now, dt) = ui.input(|i| (i.time, f64::from(i.unstable_dt)));
+    crate::scripts::flush_pointer(app, now, dt);
     // The framework ends a press at Escape; the engine's tool still takes the release that ends it.
     if app.canvas.escaped_press && !ui.input(|i| i.pointer.primary_down()) {
         app.canvas.escaped_press = false;
@@ -871,8 +879,13 @@ fn show_overlays(app: &mut VectorcraftApp, ui: &mut Ui, pass: &ToolPass, view_in
     let Some(space) = pass.space else { return };
     let revolve = crate::dialogs::three_d::gizmo_shown(app);
     // View → Hide Gradient Annotator hides the Gradient tool's annotator.
-    let list =
-        if !revolve && (app.session.tool_id() != "gradient" || app.ui.view.gradient_annotator) { app.session.overlays(view_info) } else { vec![] };
+    // While a Scriptographer tool script has the mouse, the app's tool shows nothing.
+    let script_tool = app.scripts.active_tool().is_some();
+    let list = if !revolve && !script_tool && (app.session.tool_id() != "gradient" || app.ui.view.gradient_annotator) {
+        app.session.overlays(view_info)
+    } else {
+        vec![]
+    };
     if app.session.tool_overlays_pending() {
         ui.ctx().request_repaint();
     }
@@ -907,6 +920,10 @@ pub(crate) fn view_tool_held(app: &VectorcraftApp) -> bool {
 
 /// Send a pointer event to the active tool and act on UI requests (dialogs, tool switches).
 pub fn dispatch(app: &mut VectorcraftApp, ev: &PointerEvent, view: ViewInfo) {
+    // A Scriptographer tool script, while it is the active tool, has the event instead.
+    if crate::scripts::pointer(app, ev) {
+        return;
+    }
     if ev.kind == PointerKind::Down && crate::panels::image_trace::discard_stale_ignore_click(app) {
         return;
     }
