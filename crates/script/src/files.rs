@@ -947,16 +947,18 @@ impl Disk {
         if moved || std::fs::symlink_metadata(&real).is_ok_and(|m| m.file_type().is_symlink()) {
             return Err(ACCESS_DENIED);
         }
-        // The file stays changed until its bytes are written, so the run's end tries it again. Once
-        // it is opened its old bytes are gone, so a write that then fails names it in the report too.
-        let mut out = std::fs::File::create(&real).map_err(|_| WRITE_FAILED)?;
-        let written = std::io::Write::write_all(&mut out, &file.bytes).is_ok();
+        // The file stays changed until its bytes are written, so the run's end tries it again. The
+        // bytes go to a file beside it and replace it whole, so a write that fails partway leaves
+        // the file as it was and names nothing as written.
         #[cfg(any(test, feature = "test-access"))]
-        let written = written && !FLUSH_WRITE_FAILS.with(|f| f.replace(f.get().saturating_sub(1)) > 0);
+        let fails = FLUSH_WRITE_FAILS.with(|f| f.replace(f.get().saturating_sub(1)) > 0);
+        #[cfg(not(any(test, feature = "test-access")))]
+        let fails = false;
+        let written = !fails && replace_file(&real, &file.bytes).is_ok();
         if written {
             file.dirty = false;
+            self.wrote(&real);
         }
-        self.wrote(&real);
         if written { Ok(()) } else { Err(WRITE_FAILED) }
     }
 
@@ -1181,6 +1183,38 @@ fn write_store(store: &Path, grants: Vec<serde_json::Value>) -> std::io::Result<
     written.and_then(|()| std::fs::rename(&part, store)).inspect_err(|_| {
         let _ = std::fs::remove_file(&part);
     })
+}
+
+/// Writes `bytes` to a file beside `real`, which then replaces it whole, so a write that fails
+/// partway leaves the file as it was ([`vectorcraft_format::write_atomic`]). A file with other names
+/// (hard links) is written in place: replacing it would part it from them. A read-only file is
+/// refused, as writing into it would be: replacing it whole would not fail.
+#[cfg(not(target_arch = "wasm32"))]
+fn replace_file(real: &Path, bytes: &[u8]) -> std::io::Result<()> {
+    if std::fs::metadata(real).is_ok_and(|m| m.permissions().readonly()) {
+        return Err(std::io::ErrorKind::PermissionDenied.into());
+    }
+    if has_other_names(real) { std::fs::write(real, bytes) } else { vectorcraft_format::write_atomic(real, bytes) }
+}
+
+/// Whether the file at `real` has other names (hard links).
+#[cfg(not(target_arch = "wasm32"))]
+fn has_other_names(real: &Path) -> bool {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        std::fs::metadata(real).is_ok_and(|m| m.nlink() > 1)
+    }
+    #[cfg(windows)]
+    {
+        std::fs::File::open(real).and_then(winapi_util::file::information).is_ok_and(|i| i.number_of_links() > 1)
+    }
+}
+
+/// The browser has no files to write.
+#[cfg(target_arch = "wasm32")]
+fn replace_file(_: &Path, _: &[u8]) -> std::io::Result<()> {
+    Err(std::io::Error::new(std::io::ErrorKind::Unsupported, "no file system"))
 }
 
 /// How many times [`lock_store`] tries to take the grants file's lock, [`LOCK_PAUSE`] apart, before

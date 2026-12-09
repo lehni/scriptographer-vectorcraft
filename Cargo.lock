@@ -10611,6 +10611,7 @@ dependencies = [
  "vectorcraft-pdf",
  "vectorcraft-plugins",
  "vectorcraft-script",
+ "winapi-util",
 ]
 
 [[package]]

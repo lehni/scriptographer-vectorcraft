@@ -28,6 +28,8 @@ vectorcraft-plugins = { workspace = true }
 # Whether two paths a script names are one file (files.rs). Already in Cargo.lock (walkdir).
 [target.'cfg(windows)'.dependencies]
 same-file = "1.0.6"
+# Whether a script's file has other names (files.rs). Already in Cargo.lock (same-file).
+winapi-util = "0.1.11"
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 # The browser's time zone (local_time.rs). MIT OR Apache-2.0; already in Cargo.lock (vectorcraft-web).
