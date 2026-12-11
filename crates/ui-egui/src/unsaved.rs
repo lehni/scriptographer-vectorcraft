@@ -81,6 +81,13 @@ pub fn close(app: &mut VectorcraftApp, i: usize) -> Result<Value, String> {
     if dirty { ask(app, i, Then::Close) } else { close_now(app, i, None) }
 }
 
+/// Closes document `i` without asking about its changes, as a script does that discards them.
+pub fn close_discarding(app: &mut VectorcraftApp, i: usize) -> Result<Value, String> {
+    refuse_while_picking(app)?;
+    finish_pending(app);
+    close_now(app, i, None)
+}
+
 /// Quits with nothing unsaved: the scripts' `onShutdown` runs, and no recovery copies are left.
 pub fn quit(app: &mut VectorcraftApp) {
     crate::scripts::notify(app, "onShutdown");
