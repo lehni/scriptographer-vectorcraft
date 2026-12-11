@@ -181,17 +181,19 @@ fn panel_rows(listed: &Listed) -> Vec<Node> {
 
 /// Window › Scriptographer, in both layouts.
 fn scriptographer_menu() -> Node {
-    let panel = |label: &str, id: &str| cp(label, "window.panel", json!({ "panel": id, "toggle": true }));
-                sub(
-                    "Scriptographer",
-                    vec![
-                        panel("Scriptographer", crate::panels::scriptographer::ID),
-                        panel("Scriptographer Console", crate::panels::scriptographer_console::ID),
-                        Sep,
-                        c("Run Script…", "ui.scriptographerRun"),
-                        c("Stop Running Scripts", "ui.scriptographerStop"),
-                    ],
-                )
+    sub(
+        "Scriptographer",
+        vec![
+            c("Show Main Palette", "ui.scriptographerPalette"),
+            c("Show Console Palette", "ui.scriptographerConsole"),
+            Sep,
+            c("Stop Running Scripts", "ui.scriptographerStop"),
+            Sep,
+            c("Manage Script Folders…", "ui.scriptographerFolders"),
+            c("Paper.js Reference…", "ui.scriptographerPaperReference"),
+            c("About Scriptographer…", "ui.scriptographerAbout"),
+        ],
+    )
 }
 
 /// Window › Arrange.
