@@ -190,6 +190,11 @@ const DIRECT: &[Direct<'_>] = &[
     ("crates/ui-egui/src/io/open.rs", &[("check_import_size", 2)], "the callers check the file first"),
     ("crates/ui-egui/src/io/save.rs", &[("same_file", 2)], "compares the files of open documents"),
     ("crates/ui-egui/src/panels/links.rs", &[("openable_original", 1)], "the file of a link; the command is refused to automation"),
+    ("crates/ui-egui/src/scripts.rs", &[("init_scripts", 1), ("list", 2)], "the scripts folders that a person chose; no command names them"),
+    ("crates/ui-egui/src/scripts.rs", &[("free_name_from", 1)], "looks for a free name; the write checks its path"),
+    ("crates/ui-egui/src/scripts.rs", &[("new_script", 1)], "the answer of a save dialog; the write checks its path"),
+    ("crates/ui-egui/src/scripts.rs", &[("perform", 1)], "compares a path with the files of open documents"),
+    ("crates/ui-egui/src/scripts.rs", &[("set_up_script_folders", 1)], "the app's own scripts folder"),
     ("crates/ui-egui/src/shortcut_editor.rs", &[("ask_text_file", 1)], "the answer of a save dialog; the write checks its path"),
 ];
 

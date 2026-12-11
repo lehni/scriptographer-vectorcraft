@@ -225,7 +225,6 @@ pub(crate) fn finish_pending(app: &mut VectorcraftApp) {
 
 /// [`finish_pending`] before document `uid` closes, which waits only when a file of that document is being
 /// written or queued ([`background::wait_for_files_of`]).
-#[cfg(not(target_arch = "wasm32"))]
 pub(crate) fn finish_pending_of(app: &mut VectorcraftApp, uid: u64) {
     background::wait_for_files_of(app, uid);
     finish_tool_edit(app);
@@ -616,11 +615,10 @@ fn close_by(app: &mut VectorcraftApp, i: usize, by: By) -> Result<Value, String>
     if has_unsaved_changes(app, doc) { ask(app, i, Then::Close, by) } else { close_now(app, i, None, &by) }
 }
 
-/// Closes document `i` without asking and without any unsaved edits it has, as Don't Save does, for a
-/// caller that already has that answer ([`crate::apple_events`]). The front document stays in front, and
-/// a close the person started for other documents goes on. A document with a file that is queued and
-/// cannot be written yet stays open. The closed document is not listed for reopening.
-#[cfg(not(target_arch = "wasm32"))]
+/// Closes document `i` without asking and without any unsaved edits it has, as Don't Save does, for a caller that
+/// already has that answer: another program ([`crate::apple_events`]) or a script. The front document stays in front,
+/// and a close the person started for other documents goes on. A document with a file that is queued and cannot be
+/// written yet stays open. The closed document is not listed for reopening.
 pub(crate) fn close_discarding(app: &mut VectorcraftApp, i: usize) -> Result<Value, String> {
     refuse_while_picking(app)?;
     let uid = app.session.documents().get(i).ok_or("no such document")?.uid;
