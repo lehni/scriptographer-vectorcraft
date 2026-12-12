@@ -8,6 +8,8 @@
 //! The dock draws the rail ([`rail_view`]) for the Tools panel, for each toolbar made with New
 //! Toolbar and for each group torn off either of them (a `strip:` panel).
 
+use std::path::PathBuf;
+
 use craft::behavior::dock::{Action, DockEdge};
 use craft::behavior::geometry::BoxState;
 use craft::behavior::overlay::Side;
@@ -396,8 +398,8 @@ pub(crate) fn has_rail(app: &VectorcraftApp, owner: &Owner) -> bool {
 pub(crate) fn dock_grid(app: &VectorcraftApp, owner: &Owner) -> DockGrid {
     let cells = match owner {
         Owner::Strip(parent, first) => strip_tools(app, parent, first).len(),
-        // And the Scriptographer Tool's slot, once a tool script is assigned to it.
-        Owner::Tools => groups_of(app, owner).len() + usize::from(app.scripts.tool().is_some()),
+        // And the running tool scripts' buttons.
+        Owner::Tools => groups_of(app, owner).len() + app.scripts.tools().count(),
         Owner::Toolbar(id) => groups_of(app, owner).len() + 2 + bar_of(&app.ui, *id).map_or(0, |bar| bar.commands.len()),
     };
     DockGrid::rail(cells).density(rail_density(app, owner))
@@ -647,7 +649,7 @@ struct RailInputs {
     /// The tool each slot showed last.
     last_used: LastUsed<String>,
     /// The active tool.
-    current: &'static str,
+    current: String,
     #[memo_props(hash = "preferences: two flags and the icon set")]
     cards: card::Cards,
     /// The side flyouts and the drawer open on.
@@ -672,19 +674,19 @@ impl RailInputs {
         let plugins = crate::menus::plugin_revision();
         let (source, last_used) = match owner {
             Owner::Tools => {
-                let script_tool = app.scripts.tool().is_some();
-                (SlotSource { strip: false, lang, plugins, groups: slots(app), script_tool }, app.ui.tools_last_used.clone())
+                let script_tools = app.scripts.tools().map(PathBuf::from).collect();
+                (SlotSource { strip: false, lang, plugins, groups: slots(app), script_tools }, app.ui.tools_last_used.clone())
             }
             Owner::Toolbar(id) => {
                 let bar = bar_of(&app.ui, *id)?;
                 let groups = groups_of(app, owner).into_iter().map(|g| (None, g)).collect();
-                (SlotSource { strip: false, lang, plugins, groups, script_tool: false }, bar.last_used.clone())
+                (SlotSource { strip: false, lang, plugins, groups, script_tools: Vec::new() }, bar.last_used.clone())
             }
             // One slot per tool, so a strip has no flyouts. A group no longer in the toolbar draws
             // nothing; `keep_strips` closes its panel.
             Owner::Strip(parent, first) => {
                 let groups = vec![(None, strip_tools(app, parent, first))];
-                (SlotSource { strip: true, lang, plugins, groups, script_tool: false }, Default::default())
+                (SlotSource { strip: true, lang, plugins, groups, script_tools: Vec::new() }, Default::default())
             }
         };
         let located = locate::wanted(&app.ui, &Home::Rail(owner));
@@ -692,8 +694,8 @@ impl RailInputs {
             name: owner.name(&|id| bar_of(&app.ui, id).map(|bar| bar.name.clone()))?,
             source,
             last_used,
-            // The Scriptographer Tool is the current tool while its tool script has the canvas.
-            current: if app.scripts.active_tool().is_some() { crate::scripts::TOOL_SLOT } else { app.session.tool_id() },
+            // A tool script's button is the current tool while its script has the canvas.
+            current: app.scripts.active_tool().map_or_else(|| app.session.tool_id().to_string(), crate::scripts::tool_slot_id),
             cards: card::Cards::new(app),
             opens: opens(app, owner),
             reveal: located.is_some() && locate::reveals(&app.ui),
@@ -717,9 +719,8 @@ struct SlotSource {
     plugins: u64,
     /// Each slot's caption and tools.
     groups: Vec<(Option<&'static str>, Vec<&'static str>)>,
-    /// The Tools panel's rail ends with the Scriptographer Tool's slot once a tool script is
-    /// assigned to it.
-    script_tool: bool,
+    /// The files of the running tool scripts, whose buttons end the Tools panel's rail.
+    script_tools: Vec<PathBuf>,
 }
 
 impl SlotSource {
@@ -727,7 +728,7 @@ impl SlotSource {
     fn slots(&self) -> Vec<ToolSlot<String>> {
         if !self.strip {
             let mut slots = rail_slots(&self.groups);
-            slots.extend(self.script_tool.then(crate::scripts::tool_slot));
+            slots.extend(crate::scripts::tool_slots(&self.script_tools));
             return slots;
         }
         #[cfg(test)]
@@ -779,7 +780,6 @@ fn show_rail(app: &mut VectorcraftApp, ui: &mut Ui, owner: Owner, at: GroupAt, m
     let Some(inputs) = RailInputs::of(app, &owner) else { return 0.0 };
     let RailInputs { name, source, last_used, current, cards, opens, located, reveal: _, density, captions, rules, editing: edited } = inputs;
     model.refresh(source, last_used);
-    let current = current.to_string();
     let tools_panel = owner == Owner::Tools;
     let own_bar = !matches!(owner, Owner::Strip(..));
     let bar = match &owner {
@@ -867,16 +867,11 @@ fn show_rail(app: &mut VectorcraftApp, ui: &mut Ui, owner: Owner, at: GroupAt, m
         // The native footer opener follows the same drawer, focus and customization path.
         out.edit_toolbar = tools_edit;
     }
-    if out.select.as_deref() == Some(crate::scripts::TOOL_SLOT) {
-        app.scripts.select_tool();
-    } else if let Some(tool) = out.select.as_deref().filter(|tool| *tool != app.session.tool_id()) {
-        // Not an error to report: a tool the command refuses stays unselected.
-        app.run("tool.select", json!({ "tool": tool })).ok();
+    if let Some(tool) = &out.select {
+        pick_tool(app, tool);
     }
     // A refusal, such as the one while the Home screen covers the document, is shown in the status bar.
-    if out.double_clicked.as_deref() == Some(crate::scripts::TOOL_SLOT) {
-        crate::scripts::edit_tool_options(app);
-    } else if let Some(tool) = &out.double_clicked {
+    if let Some(tool) = &out.double_clicked {
         double_click_options(app, tool);
     }
     if let Some(tool) = &out.settings
@@ -1117,10 +1112,23 @@ fn no_options(tool: &str) -> String {
     format!("the {tool} tool has no options")
 }
 
-/// A double click on `tool`'s button: opens its options ([`open_options`]). A tool without options does nothing more;
-/// any other error, such as the Artboard tool's with no document open, goes to the status line.
+/// A click on `tool`'s button: makes it the active tool, also that of a tool script.
+fn pick_tool(app: &mut VectorcraftApp, tool: &str) {
+    if let Some(path) = crate::scripts::slot_tool(tool) {
+        app.scripts.select_tool(Some(path));
+    } else if tool != app.session.tool_id() {
+        // Not an error to report: a tool the command refuses stays unselected.
+        app.run("tool.select", json!({ "tool": tool })).ok();
+    }
+}
+
+/// A double click on `tool`'s button: opens its options ([`open_options`]), for a tool script by its `onEditOptions()`.
+/// A tool without options does nothing more; any other error, such as the Artboard tool's with no document open, goes
+/// to the status line.
 pub(crate) fn double_click_options(app: &mut VectorcraftApp, tool: &str) {
-    if let Err(e) = app.run("tool.options", json!({ "tool": tool }))
+    if crate::scripts::slot_tool(tool).is_some() {
+        crate::scripts::edit_tool_options(app);
+    } else if let Err(e) = app.run("tool.options", json!({ "tool": tool }))
         && e != no_options(tool)
     {
         app.status(e);
