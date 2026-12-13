@@ -35,7 +35,7 @@ use craft_geom::{Affine, Point};
 use serde_json::{Value, json};
 use vectorcraft_doc::{Document, NodeId, Selection};
 use vectorcraft_engine::file_access::{check_read, check_write};
-use vectorcraft_scriptographer::overlay::{Overlay, View};
+use vectorcraft_scriptographer::overlay::{Image, Overlay, View};
 use vectorcraft_scriptographer::worker::{Pointer, Reply, Request, Work, Worker};
 use vectorcraft_scriptographer::{Action, DocumentFile, Key, Modifiers, MouseEvent, OpenDocument, PaletteEvent, Selected, Setup};
 use vectorcraft_tools::Cursor;
@@ -158,6 +158,14 @@ struct Running {
     /// Each document after the script's last change in it (`DocState::uid`): while it is still the
     /// document, the next change there adds to the same undo step.
     last: Vec<(u64, Arc<Document>)>,
+    /// What started its current undo step, and the step's name ([`step_label`]).
+    step: Option<Kind>,
+    label: String,
+    /// Whether the user holds the pointer pressed in its tool or a palette's canvas: what it does
+    /// up to the release is one undo step.
+    dragging: bool,
+    /// The cursor its tool asks for (`tool.cursor`), a name of Scriptographer's.
+    cursor: Option<String>,
     /// Whether the script made a tool: it then has its button in the Tools panel's rail.
     tool: bool,
     /// Whether its tool handles keys: it then gets the keys typed on the canvas before the app.
@@ -184,7 +192,7 @@ struct Running {
     /// Whether the app asks whether to wait for it, or stop it.
     unresponsive: bool,
     /// The work waiting to be sent: pointer events while it works.
-    queued: VecDeque<Work>,
+    queued: VecDeque<Queued>,
     /// The dialog it waits on (`Dialog.alert`, `confirm`, `prompt`).
     asking: Option<Asking>,
     /// Whether the user cancelled its last file dialog: its next one asks first, in the app's
@@ -214,15 +222,32 @@ struct Drawn {
     texture: Option<egui::TextureHandle>,
 }
 
+/// Work waiting to be sent to a script, and whether it goes on with the undo step before: a drag
+/// of a palette's value after its first.
+struct Queued {
+    work: Work,
+    continues: bool,
+}
+
+impl From<Work> for Queued {
+    fn from(work: Work) -> Self {
+        Queued { work, continues: false }
+    }
+}
+
 /// A script's palette, as it shows.
 #[derive(Clone)]
 struct PaletteView {
     id: u64,
     title: String,
-    /// As the script describes them, values included.
+    /// As the script describes them, values included, and folds and set values as the user left
+    /// them.
     components: Vec<Value>,
     /// The values by name, as the palette shows them.
     values: serde_json::Map<String, Value>,
+    /// What its canvases drew, by name: waiting to be shown, and as shown.
+    drawn: Vec<(String, Image)>,
+    textures: Vec<(String, egui::TextureHandle)>,
 }
 
 /// A script's dialog: its question, and whether it shows (it waits while another dialog is open).
@@ -478,7 +503,7 @@ pub(crate) fn evaluate(app: &mut VectorcraftApp, p: &Value) -> Result<Value, Str
     };
     app.scripts.push_log(format!("> {code}"), false);
     let before = app.session.doc().map_err(|e| e.to_string())?.doc.clone();
-    console.queued.push_back(Work::Execute(code));
+    console.queued.push_back(Work::Execute(code).into());
     let result = execute(app, &mut console, RUN_WAIT);
     let changed = !Arc::ptr_eq(&before, &app.session.doc().map_err(|e| e.to_string())?.doc);
     app.scripts.console = Some(console);
@@ -510,7 +535,7 @@ pub(crate) fn stop(app: &mut VectorcraftApp, p: &Value) -> Result<Value, String>
 /// or still works then, stops without. Its worker goes, and its realm with it.
 fn end(app: &mut VectorcraftApp, mut script: Running, until: Instant) {
     if script.asking.is_none() {
-        script.queued.push_back(Work::Stop);
+        script.queued.push_back(Work::Stop.into());
         if let Err(e) = pump(app, &mut script, false, until) {
             report(app, &script.name, &e);
         }
@@ -564,7 +589,7 @@ pub(crate) fn notify(app: &mut VectorcraftApp, handler: &'static str) {
     scripts.extend(app.scripts.console.take());
     let until = Instant::now() + FRAME_WAIT;
     scripts.retain_mut(|script| {
-        script.queued.push_back(Work::Handler(handler));
+        script.queued.push_back(Work::Handler(handler).into());
         let result = pump(app, script, false, until);
         if let Err(e) = &result {
             report(app, &script.name, e);
@@ -591,7 +616,7 @@ fn start(app: &VectorcraftApp, name: String, path: Option<PathBuf>, source: Stri
         language: Some(app.ui_language().code().to_owned()),
     };
     let worker = Worker::spawn(size, setup).map_err(|e| e.to_string())?;
-    let queued = if source.is_empty() { VecDeque::new() } else { VecDeque::from([Work::Execute(source)]) };
+    let queued = if source.is_empty() { VecDeque::new() } else { VecDeque::from([Work::Execute(source).into()]) };
     static NEXT_ID: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
     let id = NEXT_ID.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     Ok(Running {
@@ -601,6 +626,10 @@ fn start(app: &VectorcraftApp, name: String, path: Option<PathBuf>, source: Stri
         worker,
         started: app.last_time,
         last: Vec::new(),
+        step: None,
+        label: String::new(),
+        dragging: false,
+        cursor: None,
         tool: false,
         keys: false,
         activated: false,
@@ -637,7 +666,7 @@ pub(crate) fn frame(app: &mut VectorcraftApp, ctx: &egui::Context, now: f64) {
     #[cfg(target_arch = "wasm32")]
     for (id, picked) in std::mem::take(&mut *app.scripts.picked.borrow_mut()) {
         if let Some(script) = app.scripts.running.iter_mut().chain(&mut app.scripts.console).find(|s| s.id == id) {
-            script.queued.push_back(Work::Picked(picked));
+            script.queued.push_back(Work::Picked(picked).into());
         }
     }
     let focused = ctx.input(|i| i.focused);
@@ -677,9 +706,9 @@ pub(crate) fn frame(app: &mut VectorcraftApp, ctx: &egui::Context, now: f64) {
         let is_open = documents.contains(&left);
         for script in app.scripts.running.iter_mut().chain(&mut app.scripts.console) {
             if is_open && script.uid == Some(left) {
-                script.queued.push_back(Work::Switch(left));
+                script.queued.push_back(Work::Switch(left).into());
             }
-            script.queued.push_back(Work::Switch(now));
+            script.queued.push_back(Work::Switch(now).into());
         }
     }
     app.scripts.active = active;
@@ -740,21 +769,21 @@ fn pump(app: &mut VectorcraftApp, script: &mut Running, mut frame: bool, until: 
             let activated = app.scripts.tool == Some(script.id);
             if script.tool && script.activated != activated {
                 script.activated = activated;
-                script.queued.push_front(Work::Activate(activated));
+                script.queued.push_front(Work::Activate(activated).into());
             }
-            let work = match script.queued.pop_front() {
-                Some(work) => work,
+            let Queued { work, continues } = match script.queued.pop_front() {
+                Some(queued) => queued,
                 None => match std::mem::take(&mut frame) {
                     // On the web, its Promise continuations change its project after its work.
                     true if script.wake.is_some_and(|wake| wake <= Instant::now()) || is_behind(app, script) || script.worker.has_changes() => {
-                        Work::Frame
+                        Work::Frame.into()
                     }
-                    _ if is_drawn_stale(app, script) => Work::Draw,
+                    _ if is_drawn_stale(app, script) => Work::Draw.into(),
                     _ => return Ok(true),
                 },
             };
             found = app.session.active().map(|d| d.doc.clone());
-            send(app, script, work)?;
+            send(app, script, work, continues)?;
             sent = true;
         }
         let Some(kind) = script.busy else {
@@ -773,7 +802,7 @@ fn pump(app: &mut VectorcraftApp, script: &mut Running, mut frame: bool, until: 
         }
         // Nothing keeps it running: it ends, its `onStop` first. The console lives as long as the app.
         if !running && script.path.is_some() && script.queued.is_empty() {
-            script.queued.push_back(Work::Stop);
+            script.queued.push_back(Work::Stop.into());
         }
         // Its effects draw in work that changes nothing; after work that changed the document they
         // draw at once, so they follow what it changes, as a drag in its tool:
@@ -781,7 +810,7 @@ fn pump(app: &mut VectorcraftApp, script: &mut Running, mut frame: bool, until: 
             && kind != Kind::Draw
             && found.take().is_some_and(|found| app.session.active().is_some_and(|d| !Arc::ptr_eq(&found, &d.doc)))
         {
-            script.queued.push_back(Work::Draw);
+            script.queued.push_back(Work::Draw.into());
         }
         if kind == Kind::Execute && tool && script.path.is_some() {
             // As Scriptographer's tool buttons: the tool script gets its button, and its tool is
@@ -790,6 +819,49 @@ fn pump(app: &mut VectorcraftApp, script: &mut Running, mut frame: bool, until: 
             app.scripts.tool = Some(script.id);
         }
     }
+}
+
+/// Starts the undo step of `work` unless it goes on with the one before: each unit of work is a
+/// step of its own, but a drag is one step from its press to its release (in the script's tool, a
+/// palette's canvas, or of a palette's value: `continues`), a run of frames is one, and what the
+/// script's effects draw belongs to the newest step anyway.
+fn start_step(script: &mut Running, work: &Work, continues: bool) {
+    let (pressed, released) = match work {
+        Work::Mouse(events) => (events.iter().any(|e| e.0 == MouseEvent::Down), events.iter().any(|e| e.0 == MouseEvent::Up)),
+        Work::Palette(_, PaletteEvent::Pointer { event, .. }) => (*event == MouseEvent::Down, *event == MouseEvent::Up),
+        _ => (false, false),
+    };
+    let goes_on = match work {
+        Work::Draw => true,
+        Work::Frame => script.dragging || script.step == Some(Kind::Frame),
+        _ => continues || script.dragging && !pressed,
+    };
+    if !goes_on {
+        script.last.clear();
+        script.step = script.busy;
+        script.label = step_label(script, work);
+    }
+    script.dragging = (script.dragging || pressed) && !released;
+}
+
+/// The name of the undo step `work` starts: a palette's after the titled group of the component,
+/// or else the palette's title, as a component's label alone says little; anything else's after
+/// the script.
+fn step_label(script: &Running, work: &Work) -> String {
+    if let Work::Palette(id, event) = work
+        && let Some(view) = script.palettes.iter().find(|p| p.id == *id)
+    {
+        let name = match event {
+            PaletteEvent::Change(name, _)
+            | PaletteEvent::Collapse(name, _)
+            | PaletteEvent::Click(name)
+            | PaletteEvent::Resize { name, .. }
+            | PaletteEvent::Pointer { name, .. } => Some(name.as_str()),
+            PaletteEvent::Close => None,
+        };
+        return name.and_then(|name| dialog::section_of(&view.components, name)).unwrap_or(&view.title).to_owned();
+    }
+    Path::new(&script.name).file_stem().map_or_else(|| script.name.clone(), |stem| stem.to_string_lossy().into_owned())
 }
 
 /// Whether the script has effects that haven't seen the active document yet.
@@ -807,8 +879,9 @@ fn is_drawn_stale(app: &VectorcraftApp, script: &Running) -> bool {
         && (Some(drawn.overlay.view) != app.scripts.view || !Arc::ptr_eq(&drawn.doc, &state.doc) || drawn.selection != state.selection)
 }
 
-/// Sends `work` to the script, with the open documents, the active one `uid`.
-fn send(app: &mut VectorcraftApp, script: &mut Running, work: Work) -> Result<(), String> {
+/// Sends `work` to the script, with the open documents, the active one `uid`; `continues` when it
+/// goes on with the undo step before ([`Queued`]).
+fn send(app: &mut VectorcraftApp, script: &mut Running, work: Work, continues: bool) -> Result<(), String> {
     let index = match &work {
         Work::Switch(uid) => app.session.documents().iter().position(|d| d.uid == *uid),
         _ => app.session.active_index(),
@@ -833,14 +906,9 @@ fn send(app: &mut VectorcraftApp, script: &mut Running, work: Work) -> Result<()
         Work::Settle(..) => Kind::Settle,
         #[cfg(target_arch = "wasm32")]
         Work::Answer(_) | Work::Picked(_) => Kind::Answer,
-        Work::Mouse(events) => {
-            if events.iter().any(|(event, ..)| *event == MouseEvent::Down) {
-                // A drag starts its own undo step.
-                script.last.clear();
-            }
-            Kind::Mouse
-        }
+        Work::Mouse(_) => Kind::Mouse,
     });
+    start_step(script, &work, continues);
     let paint = &app.session.paint;
     let text = app.session.new_type_style();
     let style = vectorcraft_scriptographer::host::current_style(&paint.fill, &paint.stroke, paint.stroke_width, &text.fill);
@@ -896,7 +964,23 @@ fn settle(app: &mut VectorcraftApp, script: &mut Running, until: Instant) -> Opt
                 #[cfg(not(target_arch = "wasm32"))]
                 return None;
             }
-            Reply::Done { output, error, wake, effects, tool, keys, palettes, listening, running, overlay, view, layer, artboard } => {
+            Reply::Done {
+                cursor,
+                canvases,
+                output,
+                error,
+                wake,
+                effects,
+                tool,
+                keys,
+                palettes,
+                listening,
+                running,
+                overlay,
+                view,
+                layer,
+                artboard,
+            } => {
                 show_output(app, output);
                 // What the script changed of its window's view and its project's active layer and
                 // artboard goes back to the document's window and current layer.
@@ -924,11 +1008,18 @@ fn settle(app: &mut VectorcraftApp, script: &mut Running, until: Instant) -> Opt
                     _ => None,
                 };
                 show_palettes(script, palettes);
+                for (id, name, image) in canvases {
+                    if let Some(view) = script.palettes.iter_mut().find(|p| p.id == id) {
+                        view.drawn.retain(|(other, _)| *other != name);
+                        view.drawn.push((name, image));
+                    }
+                }
+                script.cursor = cursor;
                 // What it asked of the documents is done now that its changes are, and it goes on
                 // as the answers reach it.
                 for (id, action) in std::mem::take(&mut script.actions) {
                     let answer = perform(app, script, &action);
-                    script.queued.push_back(Work::Settle(id, answer));
+                    script.queued.push_back(Work::Settle(id, answer).into());
                 }
                 return Some(Done { error: error.or(failed), tool, keys, running });
             }
@@ -944,11 +1035,11 @@ fn show_palettes(script: &mut Running, palettes: Vec<Value>) {
             continue;
         };
         let components = palette["components"].as_array().cloned().unwrap_or_default();
-        let values = components.iter().filter_map(|c| Some((c["name"].as_str()?.to_owned(), c["value"].clone()))).collect();
+        let values = dialog::values_of(&components);
         let title = palette["title"].as_str().unwrap_or_default().to_owned();
         match script.palettes.iter_mut().find(|p| p.id == id) {
             Some(view) => (view.title, view.components, view.values) = (title, components, values),
-            None => script.palettes.push(PaletteView { id, title, components, values }),
+            None => script.palettes.push(PaletteView { id, title, components, values, drawn: Vec::new(), textures: Vec::new() }),
         }
     }
 }
@@ -972,30 +1063,47 @@ pub(crate) fn palettes(app: &mut VectorcraftApp, ctx: &egui::Context) {
         }
         for script in app.scripts.running.iter_mut().chain(&mut app.scripts.console) {
             for view in &mut script.palettes {
+                for (name, image) in std::mem::take(&mut view.drawn) {
+                    let pixels = egui::ColorImage::from_rgba_premultiplied([usize::from(image.width()), usize::from(image.height())], image.rgba());
+                    let texture = ctx.load_texture(format!("scriptographer-canvas-{name}"), pixels, egui::TextureOptions::LINEAR);
+                    view.textures.retain(|(other, _)| *other != name);
+                    view.textures.push((name, texture));
+                }
                 let id = palette_id(script.id, view.id);
                 let Some(window) = h.get_mut_by_id::<PaletteWindow>(id) else {
                     let place = palette_place(script.path.as_deref().unwrap_or(Path::new(&script.name)), &view.title);
-                    h.open(PaletteWindow { id, view: view.clone(), events: Vec::new(), open: true, place });
+                    h.open(PaletteWindow { id, view: view.clone(), events: Vec::new(), laid: Vec::new(), open: true, place });
                     continue;
                 };
-                for event in std::mem::take(&mut window.events) {
-                    if let PaletteEvent::Change(name, value) = &event {
-                        view.values.insert(name.clone(), value.clone());
-                    }
-                    events.push((script.id, view.id, event));
+                for (event, continues) in std::mem::take(&mut window.events) {
+                    as_shown(view, &event);
+                    events.push((script.id, view.id, event, continues));
                 }
                 window.view = view.clone();
             }
         }
     });
-    for (script, palette, event) in events {
+    for (script, palette, event, continues) in events {
         if let Some(script) = app.scripts.running.iter_mut().chain(&mut app.scripts.console).find(|s| s.id == script) {
             if event == PaletteEvent::Close {
                 script.palettes.retain(|p| p.id != palette);
             }
-            script.queued.push_back(Work::Palette(palette, event));
+            script.queued.push_back(Queued { work: Work::Palette(palette, event), continues });
         }
         ctx.request_repaint();
+    }
+}
+
+/// What the palette `view` shows of what the user did, `event`, which the script doesn't report
+/// back: the value they set, no longer mixed, or a fold.
+fn as_shown(view: &mut PaletteView, event: &PaletteEvent) {
+    match event {
+        PaletteEvent::Change(name, value) => {
+            view.values.insert(name.clone(), value.clone());
+            dialog::set_shown(&mut view.components, name, "mixed", json!(false));
+        }
+        PaletteEvent::Collapse(name, collapsed) => dialog::set_shown(&mut view.components, name, "collapsed", json!(collapsed)),
+        _ => {}
     }
 }
 
@@ -1022,7 +1130,10 @@ fn palette_id(script: u64, palette: u64) -> DialogId {
 struct PaletteWindow {
     id: DialogId,
     view: PaletteView,
-    events: Vec<PaletteEvent>,
+    /// What the user did, and whether each goes on with the undo step before ([`Queued`]).
+    events: Vec<(PaletteEvent, bool)>,
+    /// The size each canvas was laid out at, by name, as the script was told.
+    laid: Vec<(String, (f64, f64, f64))>,
     open: bool,
     /// Where its place is kept, by its script's file and its title.
     place: craft::ui::runtime::memory::SaveKey,
@@ -1077,23 +1188,36 @@ impl StackDialog for PaletteWindow {
                         }
                     });
                 }
-                edits.extend(dialog::components_shown(ui, &view.components, &view.values));
+                edits.extend(dialog::components_shown(ui, &view.components, &view.values, &view.textures));
                 edits
             });
         // The body can run twice in a pass (measure, then paint): the last run's edits count.
         for edit in shown.inner.unwrap_or_default() {
-            self.events.push(match edit {
-                dialog::Edit::Value(name, value) => {
-                    self.view.values.insert(name.clone(), value.clone());
-                    PaletteEvent::Change(name, value)
+            let (event, continues) = match edit {
+                dialog::Edit::Value(name, value, continues) => (PaletteEvent::Change(name, value), continues),
+                dialog::Edit::Click(name) => (PaletteEvent::Click(name), false),
+                dialog::Edit::Collapse(name, collapsed) => (PaletteEvent::Collapse(name, collapsed), false),
+                // A canvas laid out anew tells the script its size, once.
+                dialog::Edit::Laid(name, width, height, pixel_ratio) => {
+                    // test-lint: allow repeat-scan-in-loop a palette has a few canvases, each once in the list
+                    if self.laid.iter().any(|(other, size)| *other == name && *size == (width, height, pixel_ratio)) {
+                        continue;
+                    }
+                    self.laid.retain(|(other, _)| *other != name);
+                    self.laid.push((name.clone(), (width, height, pixel_ratio)));
+                    (PaletteEvent::Resize { name, width, height, pixel_ratio }, false)
                 }
-                dialog::Edit::Click(name) => PaletteEvent::Click(name),
-            });
+                dialog::Edit::Pointer(name, event, point, modifiers, count) => {
+                    (PaletteEvent::Pointer { name, event, point, modifiers, count }, false)
+                }
+            };
+            as_shown(&mut self.view, &event);
+            self.events.push((event, continues));
         }
         // The close box gives the script the close; the palette closes when the script lets it go.
         if shown.output.closed.is_some() {
             self.open = true;
-            self.events.push(PaletteEvent::Close);
+            self.events.push((PaletteEvent::Close, false));
         }
         None
     }
@@ -1103,20 +1227,18 @@ impl StackDialog for PaletteWindow {
     }
 
     fn set_json_field(&mut self, _: &egui::Context, field: &str, value: Value) -> Result<(), String> {
-        let component = |name: &str| self.view.components.iter().find(|c| c["name"] == name);
+        let component = |name: &str| dialog::find(&self.view.components, name);
         let event = match (field, value) {
             ("close", Value::Bool(true)) => PaletteEvent::Close,
             ("click", Value::String(name)) => match component(&name).and_then(|c| c["type"].as_str()) {
                 Some("button" | "menu-entry") => PaletteEvent::Click(name),
                 _ => return Err(format!("no button or menu entry {name}")),
             },
-            (name, value) if component(name).is_some() => {
-                self.view.values.insert(name.to_owned(), value.clone());
-                PaletteEvent::Change(name.to_owned(), value)
-            }
+            (name, value) if component(name).is_some() => PaletteEvent::Change(name.to_owned(), value),
             (field, _) => return Err(format!("no field {field}")),
         };
-        self.events.push(event);
+        as_shown(&mut self.view, &event);
+        self.events.push((event, false));
         Ok(())
     }
 }
@@ -1315,7 +1437,7 @@ fn reply(script: &mut Running, answer: Value) {
     #[cfg(not(target_arch = "wasm32"))]
     script.worker.send(Request::Answer(answer));
     #[cfg(target_arch = "wasm32")]
-    script.queued.push_back(Work::Answer(answer));
+    script.queued.push_back(Work::Answer(answer).into());
     script.asking = None;
 }
 
@@ -1464,14 +1586,14 @@ pub(crate) fn keys(app: &mut VectorcraftApp, ctx: &egui::Context, input: &mut Ve
                     let dom = Modifiers { shift: modifiers.shift, control: modifiers.ctrl, alt: modifiers.alt, meta: modifiers.mac_cmd };
                     let work = Key { down: pressed, key: name, code, repeat, modifiers: dom };
                     for script in app.scripts.running.iter_mut().chain(&mut app.scripts.console).filter(|s| listening.contains(&s.id)) {
-                        script.queued.push_back(Work::DocumentKey(work.clone()));
+                        script.queued.push_back(Work::DocumentKey(work.clone()).into());
                     }
                 }
                 if is_plain(key, modifiers)
                     && let Some(script) = app.scripts.running.iter_mut().find(|s| Some(s.id) == tool)
                 {
                     let (name, character) = paper_key(key, modifiers.shift);
-                    script.queued.push_back(Work::Key(pressed, name, character, Modifiers { shift: modifiers.shift, ..Default::default() }));
+                    script.queued.push_back(Work::Key(pressed, name, character, Modifiers { shift: modifiers.shift, ..Default::default() }).into());
                     owing.push(script.id);
                 }
                 app.scripts.held.push_back(Held { events: vec![event], owing, prevented: false });
@@ -1617,9 +1739,9 @@ fn to_tool(app: &mut VectorcraftApp, work: impl IntoIterator<Item = Work>) {
             for event in &mut events {
                 event.3 -= script.started;
             }
-            Work::Mouse(events)
+            Work::Mouse(events).into()
         }
-        work => work,
+        work => work.into(),
     }));
     match pump(app, &mut script, false, Instant::now() + FRAME_WAIT) {
         Ok(true) => app.scripts.running.insert(index, script),
@@ -1629,10 +1751,41 @@ fn to_tool(app: &mut VectorcraftApp, work: impl IntoIterator<Item = Work>) {
     app.scripts.tidy();
 }
 
-/// The canvas cursor while a tool script's tool is the active tool, as Scriptographer's tools had it:
-/// a pencil, or the crosshair with Use Precise Cursors.
+/// The canvas cursor while a tool script's tool is the active tool: the one it asks for
+/// (`tool.cursor`), or else Scriptographer's pencil, the crosshair with Use Precise Cursors.
 pub(crate) fn cursor(app: &VectorcraftApp) -> Option<Cursor> {
-    app.scripts.active_tool().map(|_| Cursor::Script)
+    let script = app.scripts.running.iter().find(|s| Some(s.id) == app.scripts.tool)?;
+    Some(script.cursor.as_deref().and_then(named_cursor).unwrap_or(Cursor::Script))
+}
+
+/// The app's cursor for a name of Scriptographer's: CSS's, and its own for the tools it has. The
+/// app has no pointing hand for `pointer`.
+fn named_cursor(name: &str) -> Option<Cursor> {
+    Some(match name {
+        "default" => Cursor::Arrow,
+        "crosshair" => Cursor::Crosshair,
+        "move" => Cursor::Move,
+        "copy" => Cursor::SelectionCopy,
+        "text" => Cursor::Text,
+        "grab" => Cursor::Hand,
+        "grabbing" => Cursor::HandGrab,
+        "zoom-in" => Cursor::ZoomIn,
+        "zoom-out" => Cursor::ZoomOut,
+        "not-allowed" => Cursor::NotAllowed,
+        "n-resize" | "s-resize" => Cursor::ResizeV,
+        "e-resize" | "w-resize" => Cursor::ResizeH,
+        "ne-resize" | "sw-resize" => Cursor::ResizeNeSw,
+        "nw-resize" | "se-resize" => Cursor::ResizeNwSe,
+        "pen" => Cursor::Pen,
+        "pen-add" => Cursor::PenAdd,
+        "pen-remove" => Cursor::PenDelete,
+        "pen-close" => Cursor::PenClose,
+        "pen-continue" => Cursor::PenContinue,
+        "direct-select" => Cursor::ArrowHollow,
+        "rotate" => Cursor::Rotate,
+        "eyedropper" => Cursor::Eyedropper,
+        _ => return None,
+    })
 }
 
 /// The tool rail's ids of the tool scripts' buttons: this, then the script's file.
@@ -1748,6 +1901,7 @@ fn write_back(
             if effects || !behind && is_last {
                 params.insert("extend".into(), json!(newest));
             }
+            params.insert("label".into(), json!(script.label));
         }
         let applied = run_in(app, uid, "document.patch", params);
         let (doc, selection) = document(app).ok_or("the script's document closed")?;
