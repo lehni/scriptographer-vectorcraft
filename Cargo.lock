@@ -9626,6 +9626,7 @@ dependencies = [
  "vectorcraft-plugins",
  "vectorcraft-render",
  "vectorcraft-script",
+ "vectorcraft-scriptographer",
  "vectorcraft-text",
  "vectorcraft-text-import",
  "vectorcraft-tools",
