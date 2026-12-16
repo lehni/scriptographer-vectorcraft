@@ -1022,7 +1022,7 @@ fn changed_gradient_keeps_its_midpoints<E: Engine>() {
     assert_eq!(got.swatch.as_deref(), Some("Ramp"), "a gradient whose stops didn't change keeps its swatch");
 }
 
-/// A gradient that fits its object stays fitted when a script changes one of its colours, and is
+/// A gradient that fits its object stays fitted when a script changes or adds a colour, and is
 /// placed where the script puts it when the script sets its origin and destination.
 fn changed_fitted_gradient_stays_fitted<E: Engine>() {
     let (mut s, a, b) = document();
@@ -1050,6 +1050,19 @@ fn changed_fitted_gradient_stays_fitted<E: Engine>() {
         Some(GradientGeom { start: Point::new(0.0, 0.0), end: Point::new(10.0, 0.0), aspect: 1.0, focal: None }),
         "placed where the script put it"
     );
+    run::<E>(&mut s, "project.activeLayer.firstChild.fillColor.gradient.stops = [['red', 0], ['lime', 0.5], ['blue', 1]]");
+    let Paint::Gradient(got) = node(&s, a).appearance.fill_paint() else { panic!("a gradient") };
+    assert_eq!((got.gradient.stops.len(), got.geom), (3, None), "with another stop it still fits its object");
+    let mut paint = gradient(GradientKind::Radial, None);
+    let shape = Some(GradientGeom { start: Point::new(0.5, 0.5), end: Point::new(1.0, 0.5), aspect: 0.5, focal: Some(Point::new(0.6, 0.5)) });
+    if let Paint::Gradient(g) = &mut paint {
+        g.shape = shape;
+    }
+    fill(&mut s, b, paint);
+    run::<E>(&mut s, "project.activeLayer.lastChild.fillColor.gradient.stops[0].color = 'lime'");
+    let Paint::Gradient(got) = node(&s, b).appearance.fill_paint() else { panic!("a gradient") };
+    assert_eq!(got.gradient.stops[0].color, Color::rgb(0.0, 1.0, 0.0), "the script changed the colour");
+    assert_eq!((got.geom, got.shape), (None, shape), "it keeps the aspect ratio and focal point it is fitted with");
 }
 
 /// A gradient a script makes is placed where the script puts it, and moves with its object.
