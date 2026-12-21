@@ -378,7 +378,16 @@ fn headless_does_not_send_keyboard_only_commands_to_connect() {
     let mut s = server();
     rpc(&mut s, 1, "initialize", json!({"protocolVersion": PROTOCOL_VERSION}));
     s.handle_line(r#"{"jsonrpc":"2.0","method":"notifications/initialized"}"#);
-    let ids = ["attributes.openUrl", "file.export.svg.browser", "file.reveal", "file.saveForWeb.browser", "file.showPackage", "links.reveal"];
+    let ids = [
+        "attributes.openUrl",
+        "file.export.svg.browser",
+        "file.reveal",
+        "file.saveForWeb.browser",
+        "file.showPackage",
+        "links.reveal",
+        "ui.scriptographerEdit",
+        "ui.scriptographerReveal",
+    ];
     for (n, id) in ids.iter().enumerate() {
         assert!(crate::ui_catalog::UI_COMMANDS.iter().any(|(cid, ..)| cid == id), "{id} is not a desktop UI command");
         let r = call(&mut s, 10 + n as u64, "command_run", json!({"id": id, "params": {}}));
