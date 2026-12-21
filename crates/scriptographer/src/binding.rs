@@ -391,7 +391,7 @@ impl<E: Engine> Documents<E> for Runtime<E> {
                         _ => definitions.push(object(call, &entry, "definition")?),
                     }
                 }
-                let others: Vec<Arc<Document>> = docs.iter().filter(|(u, _)| *u != uid).map(|(_, doc)| doc.clone()).collect();
+                let others: Vec<(u64, Arc<Document>)> = docs.iter().filter(|(u, _)| *u != uid).map(|(u, doc)| (*u, doc.clone())).collect();
                 patches.extend(writeback::patch(call, uid, &doc, &others, list, &definitions, artboards)?);
             }
             Ok(patches)
