@@ -18,6 +18,7 @@ use vectorcraft_doc::{
     Appearance, Dash, Document, ImageBlob, ImageObject, LayerColor, LineCap, LineJoin, LinkInfo, LiveShape, Node, NodeId, NodeKind, Scaling,
     StrokeAlign, TextWrap,
 };
+use vectorcraft_engine::uses_document_resources;
 
 use crate::binding::{Patch, node, number};
 use crate::effects;
@@ -583,14 +584,15 @@ impl<H: Clone + 'static> News<'_, H> {
     /// change it on its way: that document's node `source` names, when it is, as Paper.js
     /// shows both ([`same_art`]), so what Paper.js can't show in it — more fills and strokes,
     /// a live shape — stays. `None` for an item with no source, which is text, which goes back
-    /// by its story, or whose source node the script changed.
+    /// by its story, whose source node the script changed, or which refers to its document's
+    /// patterns, swatches or styles: cloned as it is, it would name this document's instead.
     fn kept_moved_art(&self, new: &Node, source: Option<(u64, NodeId)>) -> Option<Node> {
         if matches!(new.kind, NodeKind::Text(_)) {
             return None;
         }
         let (uid, id) = source?;
         let old = self.documents.iter().find(|(other, _)| *other == uid)?.1.node(id)?;
-        same_art(old, new).then(|| old.clone())
+        (!uses_document_resources(old) && same_art(old, new)).then(|| old.clone())
     }
 }
 

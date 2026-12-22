@@ -2278,6 +2278,35 @@ fn an_item_created_from_another_documents_item_does_not_take_its_extra_fill<E: E
     assert_eq!(fills(s.documents()[0].doc.node(b).unwrap()), [extra, top], "the original keeps its extra fill where it is");
 }
 
+/// An item moved unchanged whose extra fill is a pattern of its own document does not carry that
+/// fill to the other document, where a different pattern of the same name waits: it goes in as
+/// Paper.js has it, without the extra fill.
+fn a_moved_item_with_a_pattern_extra_fill_does_not_take_the_targets_pattern<E: Engine>() {
+    let (mut s, a, b) = document();
+    s.execute("object.pattern.make", &json!({"ids": [a.0], "name": "Dots", "width": 40, "height": 20, "edit": false})).unwrap();
+    let pattern = Paint::Pattern { pattern: "Dots".into(), xf: Affine::IDENTITY };
+    let top = extra_fill_under(&mut s, b, pattern.clone());
+    assert_eq!(fills(&node(&s, b)), [pattern, top.clone()], "the pattern fill is under its own before the script runs");
+    s.execute("file.new", &json!({"width": 400, "height": 300})).unwrap();
+    let ellipse = NodeId(s.execute("shape.ellipse", &json!({"x": 10, "y": 10, "width": 30, "height": 30})).unwrap()["id"].as_u64().unwrap());
+    s.execute("object.pattern.make", &json!({"ids": [ellipse.0], "name": "Dots", "width": 40, "height": 20, "edit": false})).unwrap();
+    let dots = |i: usize| s.documents()[i].doc.pattern("Dots").unwrap().art[0].geometric_bounds().unwrap();
+    assert_ne!(dots(0), dots(1), "the same name is a different pattern in each document");
+    let [first, second] = [0, 1].map(|i| s.documents()[i].uid);
+    let mut runtime = Runtime::<E>::with_documents().unwrap();
+    let scope = runtime.create_scope(400.0, 300.0).unwrap();
+    bind(&mut runtime, &scope, &s, first);
+    runtime.execute(&scope, &format!("globalThis.rectangle = paper.project.getItemByKey({})", b.0)).unwrap();
+    bind(&mut runtime, &scope, &s, second);
+    runtime.execute(&scope, "paper.project.activeLayer.addChild(rectangle)").unwrap();
+    apply_patches(&mut runtime, &mut s);
+    assert_eq!(s.documents()[0].doc.layers[0].children().unwrap().len(), 1, "the rectangle left the first document");
+    let moved = s.documents()[1].doc.layers[0].children().unwrap().last().unwrap();
+    let moved_fills = fills(moved);
+    assert_eq!(moved_fills.len(), 1, "only its own fill, not the first document's pattern under it");
+    assert_eq!(moved_fills[0], top, "only its own fill, not the first document's pattern under it");
+}
+
 /// A raster a script makes of an image from the web goes in once the image has loaded, in a later
 /// turn, as it arrives after the turn the raster is made in.
 fn rasters_go_in_once_their_images_load<E: Engine>() {
@@ -3142,6 +3171,11 @@ macro_rules! engine_tests {
             #[test]
             fn an_item_created_from_another_documents_item_does_not_take_its_extra_fill() {
                 super::an_item_created_from_another_documents_item_does_not_take_its_extra_fill::<$engine>();
+            }
+
+            #[test]
+            fn a_moved_item_with_a_pattern_extra_fill_does_not_take_the_targets_pattern() {
+                super::a_moved_item_with_a_pattern_extra_fill_does_not_take_the_targets_pattern::<$engine>();
             }
 
             #[test]
