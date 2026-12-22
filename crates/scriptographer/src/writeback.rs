@@ -138,13 +138,13 @@ fn normalize_clipping_parents<H: Clone + 'static>(call: &mut dyn Call<H>, change
 }
 
 /// The patch of the document `uid` for `changes` and `definitions`, made against `doc`, or `None`
-/// when they change nothing. `others` are the other open documents by their uids: an item that
-/// arrives from one of them unchanged goes in as it was there ([`News::kept_moved_art`]).
+/// when they change nothing. `documents` are all the open documents by their uids: an item
+/// that arrives from one of them unchanged goes in as it was there ([`News::kept_moved_art`]).
 pub(crate) fn patch<H: Clone + 'static>(
     call: &mut dyn Call<H>,
     uid: u64,
     doc: &Arc<Document>,
-    others: &[(u64, Arc<Document>)],
+    documents: &[(u64, Arc<Document>)],
     changes: Vec<Change<H>>,
     definitions: &[H],
     artboards: Vec<Json>,
@@ -155,8 +155,7 @@ pub(crate) fn patch<H: Clone + 'static>(
     let (patterns, symbols) = written_definitions(call, doc, definitions)?;
     let mut remove = Vec::new();
     let mut replace = Vec::new();
-    let mut news =
-        News { insert: Vec::new(), inserted: Vec::new(), new: HashMap::new(), order: Vec::new(), images: Vec::new(), others: others.to_vec() };
+    let mut news = News { insert: Vec::new(), inserted: Vec::new(), new: HashMap::new(), order: Vec::new(), images: Vec::new(), documents };
     let mut parents = Vec::new();
     let clip_parents = normalize_clipping_parents(call, &changes)?;
     // A compound path's children are its geometry: a change of one, or of which it has, is the
@@ -493,7 +492,7 @@ fn tile_type(pitch: [f64; 2], shift: [f64; 2]) -> Option<TileType> {
 }
 
 /// The new items of a patch: each one an insert, in its parent's place, the parents first.
-struct News<H> {
+struct News<'a, H> {
     insert: Vec<Json>,
     /// The items, in the order of their inserts, which get the inserts' ids.
     inserted: Vec<H>,
@@ -502,11 +501,11 @@ struct News<H> {
     order: Vec<Json>,
     /// The images the new and changed rasters show.
     images: Vec<ImageBlob>,
-    /// The other open documents by their uids, whose nodes a new item may have come from.
-    others: Vec<(u64, Arc<Document>)>,
+    /// All the open documents by their uids, whose nodes a new item may have come from.
+    documents: &'a [(u64, Arc<Document>)],
 }
 
-impl<H: Clone + 'static> News<H> {
+impl<H: Clone + 'static> News<'_, H> {
     /// Inserts `item` into `parent` (an id, `null` or `{new: k}`) at `index`, and a group's or
     /// layer's new children after it. The children it holds, new or already in the document, are
     /// its order list, so objects a script moved into a new group keep their ids. Returns its index
@@ -590,7 +589,7 @@ impl<H: Clone + 'static> News<H> {
             return None;
         }
         let (uid, id) = source?;
-        let old = self.others.iter().find(|(other, _)| *other == uid)?.1.node(id)?;
+        let old = self.documents.iter().find(|(other, _)| *other == uid)?.1.node(id)?;
         same_art(old, new).then(|| old.clone())
     }
 }
