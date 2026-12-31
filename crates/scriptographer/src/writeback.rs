@@ -84,16 +84,15 @@ fn apply_clip_parents<H: Clone + 'static>(
     call: &mut dyn Call<H>,
     doc: &Document,
     clip_parents: &[(NodeId, H)],
-    replaced_ids: &mut Vec<NodeId>,
+    replaced_ids: &mut HashSet<NodeId>,
     parents: &mut Vec<(NodeId, H, bool)>,
     replace: &mut Vec<Json>,
     images: &mut Vec<ImageBlob>,
 ) -> Result<(), Error> {
     for (id, parent) in clip_parents {
-        if !replaced_ids.contains(id) {
+        if replaced_ids.insert(*id) {
             let change = Change::read(call, parent.clone(), change::CONTENT, false)?;
             replace.extend(replaced(call, doc, node(doc, *id)?, &change, images)?);
-            replaced_ids.push(*id);
         }
         if let Some(at) = parents.iter().position(|(p, _, _)| *p == *id) {
             parents[at].2 = true;
@@ -217,7 +216,7 @@ pub(crate) fn patch<H: Clone + 'static>(
     // A compound path's children are its geometry: a change of one, or of which it has, is the
     // compound's.
     let mut compounds = Vec::new();
-    let (mut replaced_ids, mut texts) = (Vec::new(), Vec::new());
+    let (mut replaced_ids, mut texts) = (HashSet::new(), Vec::new());
     for change in &changes {
         if let Some(compound) = compound_owner(call, change)? {
             compounds.push(compound);
@@ -233,7 +232,7 @@ pub(crate) fn patch<H: Clone + 'static>(
                 // Paper.js tells a container about its masks as about its children:
                 if change.flags & change::CONTENT != 0 || change.flags & change::CHILDREN != 0 && changed_clip(call, doc, change)?.is_some() {
                     replace.extend(replaced(call, doc, node(doc, id)?, change, &mut news.images)?);
-                    replaced_ids.push(id);
+                    replaced_ids.insert(id);
                     if is_text(&change.class) {
                         texts.push(change.item.clone());
                     }
@@ -260,10 +259,9 @@ pub(crate) fn patch<H: Clone + 'static>(
         }
     }
     for (id, item) in compounds {
-        if !replaced_ids.contains(&id) {
+        if replaced_ids.insert(id) {
             let change = Change::read(call, item, change::CONTENT, false)?;
             replace.extend(replaced(call, doc, node(doc, id)?, &change, &mut news.images)?);
-            replaced_ids.push(id);
         }
     }
     // The items linked with changed text go with it, whether Paper.js reports them or not.
@@ -272,11 +270,10 @@ pub(crate) fn patch<H: Clone + 'static>(
         at += 1;
         for linked in story_items(call, &item)? {
             if let Value::Number(key) = call.get(&linked, "key")?
-                && !replaced_ids.contains(&NodeId(key as u64))
+                && replaced_ids.insert(NodeId(key as u64))
             {
                 let change = Change::read(call, linked.clone(), change::CONTENT, false)?;
                 replace.extend(replaced(call, doc, node(doc, NodeId(key as u64))?, &change, &mut news.images)?);
-                replaced_ids.push(NodeId(key as u64));
                 texts.push(linked);
             }
         }
@@ -317,9 +314,10 @@ pub(crate) fn patch<H: Clone + 'static>(
     // A child that left its parent and is in no order list went to another project, another
     // document: it's gone from this one.
     let listed: HashSet<u64> = news.order.iter().flat_map(|o| o["children"].as_array().into_iter().flatten()).filter_map(Json::as_u64).collect();
+    let mut removed: HashSet<u64> = remove.iter().filter_map(Json::as_u64).collect();
     for id in reordered {
         for child in node(doc, id)?.children().into_iter().flatten() {
-            if !listed.contains(&child.id.0) && !remove.contains(&json!(child.id.0)) {
+            if !listed.contains(&child.id.0) && removed.insert(child.id.0) {
                 remove.push(json!(child.id.0));
             }
         }
