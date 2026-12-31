@@ -151,7 +151,7 @@ vectorcraft-quicklook = { path = "crates/quicklook" }
 vectorcraft-scriptographer = { path = "crates/scriptographer" }
 # Scriptographer's runtime, shared with its other hosts, from scriptographer-core (a private repository:
 # git fetches it, with the credentials the system's git has, .cargo/config.toml).
-scriptographer-runtime = { git = "https://github.com/lehni/scriptographer-core", rev = "4f5c415c28b6dde852cff3f2a4283748f6a2488a", default-features = false }
+scriptographer-runtime = { git = "https://github.com/lehni/scriptographer-core", rev = "57c537bf69b4bf8d8cf2db59e2b70d5c619a26ef", default-features = false }
 
 # foundation
 kurbo = { version = "0.13", features = ["serde"] }

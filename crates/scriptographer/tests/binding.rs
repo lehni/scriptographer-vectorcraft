@@ -392,7 +392,7 @@ fn clip_mask_on_a_later_child_of_a_definition_clips_by_it<E: Engine>() {
     let before = s.active().unwrap().doc.symbol("Box").unwrap().art.clone();
     let NodeKind::Group { children, clip } = &before.kind else { panic!("the art is a group") };
     assert!(!*clip && children.len() == 2, "the art has two pieces and clips by neither before the script runs");
-    run::<E>(&mut s, "project.symbolDefinitions[0].item.children[1].clipMask = true");
+    run::<E>(&mut s, "project.definitions.symbols[0].item.children[1].clipMask = true");
     let after = s.active().unwrap().doc.symbol("Box").unwrap().art.clone();
     let NodeKind::Group { children, clip } = &after.kind else { panic!("the art is still a group") };
     assert!(*clip, "the art clips");
@@ -402,7 +402,7 @@ fn clip_mask_on_a_later_child_of_a_definition_clips_by_it<E: Engine>() {
     assert!(!matches!(children[1].kind, NodeKind::Path { clipping: true, .. }), "the child that was first no longer clips");
     let output = run::<E>(
         &mut s,
-        "var art = project.symbolDefinitions[0].item\n\
+        "var art = project.definitions.symbols[0].item\n\
          console.log('art', art.firstChild.name, art.firstChild.index)",
     );
     assert_eq!(output, ["art Mask 0"], "the script's group has the marked child first too");
@@ -421,7 +421,7 @@ fn clip_mask_on_a_later_child_of_a_definition_clips_by_it<E: Engine>() {
     assert!(!*clip, "the root art does not clip by a mask inside its group");
     let NodeKind::Group { clip: inner_clip, .. } = &children[1].kind else { panic!("the nested art is a group") };
     assert!(!*inner_clip, "nor does the nested group before the script runs");
-    run::<E>(&mut s, "project.symbolDefinitions[0].item.children[1].children[1].clipMask = true");
+    run::<E>(&mut s, "project.definitions.symbols[0].item.children[1].children[1].clipMask = true");
     let after = s.active().unwrap().doc.symbol("Box").unwrap().art.clone();
     let NodeKind::Group { children, clip } = &after.kind else { panic!("the art is still a group") };
     assert!(!*clip, "the root art still does not clip");
@@ -433,7 +433,7 @@ fn clip_mask_on_a_later_child_of_a_definition_clips_by_it<E: Engine>() {
     assert!(!matches!(inner[1].kind, NodeKind::Path { clipping: true, .. }), "the nested child that was first no longer clips");
     let output = run::<E>(
         &mut s,
-        "var inner = project.symbolDefinitions[0].item.children[1]\n\
+        "var inner = project.definitions.symbols[0].item.children[1]\n\
          console.log('inner', inner.firstChild.name, inner.firstChild.index)",
     );
     assert_eq!(output, ["inner Nested Mask 0"], "the script's nested group has the marked child first too");
@@ -457,7 +457,7 @@ fn moving_a_mask_in_a_definition_keeps_a_siblings_extra_fill<E: Engine>() {
     let before = s.active().unwrap().doc.symbol("Box").unwrap().art.clone();
     let NodeKind::Group { children, .. } = &before.kind else { panic!("the art is a group") };
     assert_eq!(fills(&children[0]), [extra.clone(), top.clone()], "the first sibling starts with two fills");
-    run::<E>(&mut s, "project.symbolDefinitions[0].item.children[1].clipMask = true");
+    run::<E>(&mut s, "project.definitions.symbols[0].item.children[1].clipMask = true");
     let after = s.active().unwrap().doc.symbol("Box").unwrap().art.clone();
     let NodeKind::Group { children: after_children, clip } = &after.kind else { panic!("the art is still a group") };
     assert!(*clip, "the art clips");
@@ -506,7 +506,7 @@ fn moving_a_mask_in_a_definition_puts_it_before_an_image<E: Engine>() {
     let NodeKind::Group { children, .. } = &before.kind else { panic!("the art is a group") };
     assert!(matches!(children[0].kind, NodeKind::Image(_)), "the art starts with the image before the script runs");
     // Paper.js only sees the two paths, so the mask is its second child.
-    run::<E>(&mut s, "project.symbolDefinitions[0].item.children[1].clipMask = true");
+    run::<E>(&mut s, "project.definitions.symbols[0].item.children[1].clipMask = true");
     let after = s.active().unwrap().doc.symbol("Box").unwrap().art.clone();
     let NodeKind::Group { children: after_children, clip } = &after.kind else { panic!("the art is still a group") };
     assert!(*clip, "the art clips");
@@ -561,7 +561,7 @@ fn moving_a_mask_in_a_definition_also_moving_it_keeps_its_sibling_and_the_image<
     apply_patch(&mut s, &json!({ "symbols": [{ "name": "Box", "art": art }] })).unwrap();
     run::<E>(
         &mut s,
-        "var art = project.symbolDefinitions[0].item\n\
+        "var art = project.definitions.symbols[0].item\n\
          art.children[1].clipMask = true\n\
          art.children[1].position.x += 5",
     );
@@ -599,7 +599,7 @@ fn moving_a_mask_that_is_a_copy_of_its_sibling_keeps_their_own_fills<E: Engine>(
     let NodeKind::Group { children, .. } = &before.kind else { panic!("the art is a group") };
     assert_eq!(fills(&children[0]), [extra.clone(), top.clone()], "the sibling starts with two fills");
     assert_eq!(fills(&children[1]).as_slice(), std::slice::from_ref(&top), "the copy starts with one");
-    run::<E>(&mut s, "project.symbolDefinitions[0].item.children[1].clipMask = true");
+    run::<E>(&mut s, "project.definitions.symbols[0].item.children[1].clipMask = true");
     let after = s.active().unwrap().doc.symbol("Box").unwrap().art.clone();
     let NodeKind::Group { children: after_children, clip } = &after.kind else { panic!("the art is still a group") };
     assert!(*clip, "the art clips");
@@ -859,6 +859,25 @@ fn removes_and_reorders<E: Engine>() {
     run::<E>(&mut s, "project.activeLayer.lastChild.remove()");
     let ids: Vec<_> = s.active().unwrap().doc.layers[0].children().unwrap().iter().map(|c| c.id).collect();
     assert_eq!(ids, [b]);
+}
+
+/// Setting `children` to the item's own list, reordered in place, reorders them in the document.
+fn sets_reversed_children<E: Engine>() {
+    let (mut s, a, b) = document();
+    run::<E>(&mut s, "new Group(project.activeLayer.children)");
+    let children = |s: &Session| -> Vec<_> {
+        let layer = &s.active().unwrap().doc.layers[0];
+        layer.children().unwrap()[0].children().unwrap().iter().map(|c| c.id).collect()
+    };
+    assert_eq!(children(&s), [a, b]);
+    let output = run::<E>(
+        &mut s,
+        "var group = project.activeLayer.firstChild\n\
+         group.children = group.children.reverse()\n\
+         console.log(group.children.map(child => child.key + ' ' + child.index).join())",
+    );
+    assert_eq!(output, [format!("{} 0,{} 1", b.0, a.0)]);
+    assert_eq!(children(&s), [b, a]);
 }
 
 fn untouched_scripts_change_nothing<E: Engine>() {
@@ -2125,7 +2144,7 @@ fn changing_a_symbol_piece_keeps_the_extra_fill_paper_js_does_not_show<E: Engine
     }
     apply_patch(&mut s, &json!({ "symbols": [{ "name": "Box", "art": art }] })).unwrap();
     assert_eq!(fills(&s.active().unwrap().doc.symbol("Box").unwrap().art), [extra.clone(), top], "the extra fill is there before the script runs");
-    run::<E>(&mut s, "project.symbolDefinitions[0].item.fillColor = 'red'");
+    run::<E>(&mut s, "project.definitions.symbols[0].item.fillColor = 'red'");
     assert_eq!(
         fills(&s.active().unwrap().doc.symbol("Box").unwrap().art),
         [extra, Paint::solid(Color::rgb(1.0, 0.0, 0.0))],
@@ -2213,7 +2232,7 @@ fn touching_a_symbol_keeps_the_image_its_art_is<E: Engine>() {
     }
     let before = s.active().unwrap().doc.symbol("Box").unwrap().art.clone();
     assert!(matches!(&before.kind, NodeKind::Image(_)), "the image is the symbol's art before the script runs");
-    run::<E>(&mut s, "project.symbolDefinitions[0].item.opacity = 0.5");
+    run::<E>(&mut s, "project.definitions.symbols[0].item.opacity = 0.5");
     let after = s.active().unwrap().doc.symbol("Box").unwrap().art.clone();
     let NodeKind::Image(im) = &after.kind else { panic!("the art is still the image") };
     assert_eq!((im.width, im.height), (2, 1), "the image it was");
@@ -2353,7 +2372,7 @@ fn moving_a_symbol_path_keeps_the_other_paths_extra_fill<E: Engine>() {
     assert_eq!(fills(&before_children[0]), [extra.clone(), first_top.clone()], "both paths have an extra fill");
     assert_eq!(fills(&before_children[1]), [extra.clone(), second_top.clone()], "both paths have an extra fill");
     let moved_x0 = before_children[0].geometric_bounds().unwrap().x0;
-    run::<E>(&mut s, "project.symbolDefinitions[0].item.firstChild.position += [10, 0]");
+    run::<E>(&mut s, "project.definitions.symbols[0].item.firstChild.position += [10, 0]");
     let after = s.active().unwrap().doc.symbol("Box").unwrap().art.clone();
     let NodeKind::Group { children, .. } = &after.kind else { panic!("a group") };
     assert_eq!(children.len(), 2, "both paths are still the symbol's art");
@@ -2552,12 +2571,12 @@ fn writes_changed_symbols<E: Engine>() {
     let (first, second) = symbols(&mut s, a);
     let xfs = |s: &Session| [first, second].map(|id| node(s, id).kind);
     let before = xfs(&s);
-    run::<E>(&mut s, "var item = project.symbolDefinitions[0].item\nitem.scale(2, [0, 0])\nitem.position += [5, 0]");
+    run::<E>(&mut s, "var item = project.definitions.symbols[0].item\nitem.scale(2, [0, 0])\nitem.position += [5, 0]");
     let art = s.active().unwrap().doc.symbol("Box").unwrap().art.geometric_bounds().unwrap();
     // The symbol's art, the 20 × 20 square around its origin, doubled and moved:
     assert_eq!(art, Rect::new(-15.0, -20.0, 25.0, 20.0));
     assert_eq!(xfs(&s), before);
-    let output = run::<E>(&mut s, "console.log(project.symbolDefinitions[0].item.bounds)");
+    let output = run::<E>(&mut s, "console.log(project.definitions.symbols[0].item.bounds)");
     assert_eq!(output, ["{ x: -15, y: -20, width: 40, height: 40 }"], "read again, it stays where it is");
 }
 
@@ -2597,7 +2616,7 @@ fn symbol_art_keeps_its_flags<E: Engine>() {
     );
     let output = run::<E>(
         &mut s,
-        "var art = project.symbolDefinitions[0].item\n\
+        "var art = project.definitions.symbols[0].item\n\
          console.log(art.clipped, art.lastChild.guide)\n\
          art.lastChild.fillColor = 'red'",
     );
@@ -2609,7 +2628,7 @@ fn symbol_art_keeps_its_flags<E: Engine>() {
     assert!(children[0].locked, "locked still");
 }
 
-/// `project.symbolDefinitions` and `project.patternDefinitions` list the document's definitions,
+/// `project.definitions.symbols` and `project.definitions.patterns` list the document's definitions,
 /// and the script's own that its items use.
 fn lists_definitions<E: Engine>() {
     let (mut s, a, b) = document();
@@ -2618,7 +2637,7 @@ fn lists_definitions<E: Engine>() {
     let output = run::<E>(
         &mut s,
         "new SymbolItem(new SymbolDefinition(Path.circle([0, 0], 5)), [50, 50])\n\
-         console.log(project.symbolDefinitions.map(d => d.key + ' ' + d.name).join(), project.patternDefinitions.map(d => d.name).join())",
+         console.log(project.definitions.symbols.map(d => d.key + ' ' + d.name).join(), project.definitions.patterns.map(d => d.name).join())",
     );
     assert_eq!(output, ["symbol/Box Box,null null Tiles"]);
 }
@@ -2728,6 +2747,17 @@ fn writes_effects<E: Engine>() {
     assert_eq!((own[1].0, &own[1].1["moveH"], &own[1].1["scaleH"]), ("distort.transform", &json!(3), &json!(100)));
     let item = n.appearance.items.iter().find(|item| !item_effects(item).is_empty()).expect("the fill keeps its effect");
     assert_eq!(item_effects(item)[0].id, "distort.roughen");
+}
+
+/// Setting `effects` to the item's own list, reordered in place, keeps them all in the new order.
+fn sets_reversed_effects<E: Engine>() {
+    let (mut s, a, _) = document();
+    effect(&mut s, a, "path.offsetPath", json!({ "offset": 5 }), None);
+    effect(&mut s, a, "distort.transform", json!({ "moveH": 3 }), None);
+    run::<E>(&mut s, &format!("var item = project.getItemByKey({})\nitem.effects = item.effects.reverse()", a.0));
+    let effects = node(&s, a).appearance.effects.clone();
+    assert_eq!(effects.iter().map(|e| e.id.as_str()).collect::<Vec<_>>(), ["distort.transform", "path.offsetPath"]);
+    assert_eq!((&effects[0].params["moveH"], &effects[1].params["offset"]), (&json!(3), &json!(5)));
 }
 
 fn item_effects(item: &vectorcraft_doc::AppearanceItem) -> &[vectorcraft_doc::Effect] {
@@ -3419,7 +3449,7 @@ fn moved_items_take_their_symbols_along<E: Engine>() {
     assert!(corners(copy).iter().zip(corners(original)).all(|(a, b)| (a - b).abs() < 1e-9), "the same art: {copy:?} {original:?}");
     // The symbol stays its document's own: a change of it is that document's, not the copy's.
     bind(&mut runtime, &s, one);
-    runtime.execute(&scope, "paper.project.symbolDefinitions[0].item.scale(2)").unwrap();
+    runtime.execute(&scope, "paper.project.definitions.symbols[0].item.scale(2)").unwrap();
     for patch in runtime.take_patches().unwrap() {
         let index = s.documents().iter().position(|d| d.uid == patch.uid).unwrap();
         s.set_active(index);
@@ -3951,6 +3981,11 @@ macro_rules! engine_tests {
             }
 
             #[test]
+            fn sets_reversed_effects() {
+                super::sets_reversed_effects::<$engine>();
+            }
+
+            #[test]
             fn script_effects_keep_what_they_drew() {
                 super::script_effects_keep_what_they_drew::<$engine>();
             }
@@ -4128,6 +4163,11 @@ macro_rules! engine_tests {
             #[test]
             fn removes_and_reorders() {
                 super::removes_and_reorders::<$engine>();
+            }
+
+            #[test]
+            fn sets_reversed_children() {
+                super::sets_reversed_children::<$engine>();
             }
 
             #[test]
