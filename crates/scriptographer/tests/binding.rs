@@ -272,8 +272,8 @@ fn a_group_clipped_by_text_stays_clipped<E: Engine>() {
     assert!(matches!(group.kind, NodeKind::Group { clip: true, .. }), "and it still clips");
 }
 
-/// A clip mask on a child that isn't first clips by that child in the document, and the script's
-/// layer puts it first too, so a later write of the order doesn't bring the old first child back.
+/// A clip mask clips by the marked child wherever it is, in the document as in the script: it stays at
+/// its place, also when the layer's order is written later.
 fn clip_mask_on_a_later_child_clips_by_it<E: Engine>() {
     let (mut s, a, b) = document();
     run::<E>(
@@ -290,32 +290,31 @@ fn clip_mask_on_a_later_child_clips_by_it<E: Engine>() {
     let children = layer(&s).children().unwrap().to_vec();
     assert!(matches!(layer(&s).kind, NodeKind::Layer { clip: true, .. }), "the layer clips");
     assert_eq!(children.len(), 3);
-    assert!(children[0].name.as_deref() == Some("Mask") && clipping(&children[0]), "the mask clips");
-    assert_eq!(children.iter().map(|c| c.id).collect::<Vec<_>>(), vec![children[0].id, a, b], "the other two keep their order");
-    assert!(!clipping(&children[1]) && !clipping(&children[2]));
+    assert!(children[2].name.as_deref() == Some("Mask") && clipping(&children[2]), "the mask clips");
+    assert_eq!(children.iter().map(|c| c.id).collect::<Vec<_>>(), vec![a, b, children[2].id], "each child keeps its place");
+    assert!(!clipping(&children[0]) && !clipping(&children[1]));
     // Only the marked child is a mask: `a` keeps its stroke, which `clipped = true` would clear.
     assert_eq!(node(&s, a).appearance.stroke_paint(), Paint::solid(Color::BLACK), "the first child keeps its style");
-    // The next run reads the document back: the script's layer agrees on which child is first.
-    let output = run::<E>(&mut s, "console.log('script', project.activeLayer.firstChild.name, project.activeLayer.firstChild.index)");
-    assert_eq!(output, ["script Mask 0"]);
-    // A later insert rewrites the layer's order: it must not put the old first child back.
+    // The next run reads the document back: the script's layer has the mask at the same place.
+    let output = run::<E>(&mut s, "var mask = project.activeLayer.lastChild\nconsole.log('script', mask.name, mask.index, mask.clipMask)");
+    assert_eq!(output, ["script Mask 2 true"]);
     run::<E>(&mut s, "new Path({ segments: [[300, 10], [320, 10], [320, 30]], closed: true })");
     let children = layer(&s).children().unwrap().to_vec();
-    assert_eq!(children[0].name.as_deref(), Some("Mask"), "the mask stays first");
-    assert_eq!(children[1].id, a);
-    assert_eq!(children[2].id, b);
+    assert_eq!(children[2].name.as_deref(), Some("Mask"), "the mask stays where it was");
+    assert_eq!((children[0].id, children[1].id), (a, b));
     // Moving the mark to another child moves the clip with it.
     run::<E>(
         &mut s,
         "var layer = project.activeLayer\n\
-         layer.children[0].clipMask = false\n\
+         layer.children[2].clipMask = false\n\
          layer.children[1].clipMask = true",
     );
     let children = layer(&s).children().unwrap().to_vec();
-    assert_eq!(children[0].id, a, "the newly marked child is first");
-    assert!(clipping(&children[0]) && !clipping(&children[1]), "the old mask stops clipping");
+    assert_eq!(children[1].id, b, "the newly marked child stays where it was");
+    assert!(clipping(&children[1]) && !clipping(&children[2]), "the old mask stops clipping");
+    assert_eq!(layer(&s).clipping_path().map(|path| path.id), Some(b));
     assert!(matches!(layer(&s).kind, NodeKind::Layer { clip: true, .. }), "the layer still clips");
-    // A group the script makes: its mask, added last, goes first in the document and in the script.
+    // A group the script makes: its mask, added last, stays last in the document and in the script.
     run::<E>(
         &mut s,
         "var group = new Group({ children: [\n\
@@ -331,17 +330,18 @@ fn clip_mask_on_a_later_child_clips_by_it<E: Engine>() {
     let children = group.children().unwrap().to_vec();
     assert!(matches!(group.kind, NodeKind::Group { clip: true, .. }), "the new group clips");
     assert_eq!(children.len(), 3);
-    assert!(children[0].name.as_deref() == Some("Mask") && clipping(&children[0]), "its mask is first and clips");
-    assert!(!clipping(&children[1]) && !clipping(&children[2]), "the others don't clip");
+    assert!(children[2].name.as_deref() == Some("Mask") && clipping(&children[2]), "its mask is last and clips");
+    assert!(!clipping(&children[0]) && !clipping(&children[1]), "the others don't clip");
     let output = run::<E>(
         &mut s,
         "var group = project.activeLayer.lastChild\n\
-         console.log('group', group.firstChild.name, group.firstChild.index)\n\
+         console.log('group', group.lastChild.name, group.lastChild.index)\n\
          group.addChild(new Path({ segments: [[0, 0], [5, 0], [5, 5]], closed: true }))",
     );
-    assert_eq!(output, ["group Mask 0"], "the script's group has its mask first too");
-    let children = layer(&s).children().unwrap().last().unwrap().children().unwrap().to_vec();
-    assert_eq!(children[0].name.as_deref(), Some("Mask"), "the mask stays first after a later insert");
+    assert_eq!(output, ["group Mask 2"], "the script's group has its mask there too");
+    let group = layer(&s).children().unwrap().last().unwrap().clone();
+    assert_eq!(group.children().unwrap()[2].name.as_deref(), Some("Mask"), "the mask stays there after a later insert");
+    assert_eq!(group.clipping_path_index(), Some(2), "and still clips");
 }
 
 /// A clip mask on a child that isn't a `Path` moves to the first place in the group, like it does
@@ -379,8 +379,8 @@ fn clip_mask_on_a_child_that_is_not_a_path_moves_to_first<E: Engine>() {
     assert_eq!(output, ["group Inner 0"], "the script's group has the marked child first");
 }
 
-/// A `clipMask` the script sets on a child of a definition's art that isn't first puts that child
-/// first in the art the document writes, so the definition clips by it, as Paper.js does.
+/// A `clipMask` the script sets on a child of a definition's art clips the definition by it, as
+/// Paper.js does. The document keeps the mask of a definition's art on top, and so does the script's.
 fn clip_mask_on_a_later_child_of_a_definition_clips_by_it<E: Engine>() {
     let (mut s, a, b) = document();
     let first = node(&s, a);
@@ -397,16 +397,38 @@ fn clip_mask_on_a_later_child_of_a_definition_clips_by_it<E: Engine>() {
     let NodeKind::Group { children, clip } = &after.kind else { panic!("the art is still a group") };
     assert!(*clip, "the art clips");
     assert_eq!(children.len(), 2, "the art still has both pieces");
-    assert_eq!(children[0].name.as_deref(), Some("Mask"), "the marked child is first");
-    assert!(matches!(children[0].kind, NodeKind::Path { clipping: true, .. }), "and it is the clipping path");
-    assert!(!matches!(children[1].kind, NodeKind::Path { clipping: true, .. }), "the child that was first no longer clips");
+    assert_eq!(children[1].name.as_deref(), Some("Mask"), "the marked child is on top");
+    assert!(matches!(children[1].kind, NodeKind::Path { clipping: true, .. }), "and it is the clipping path");
+    assert!(!matches!(children[0].kind, NodeKind::Path { clipping: true, .. }), "the other child doesn't clip");
     let output = run::<E>(
         &mut s,
         "var art = project.definitions.symbols[0].item\n\
-         console.log('art', art.firstChild.name, art.firstChild.index)",
+         console.log('art', art.lastChild.name, art.lastChild.index)",
     );
-    assert_eq!(output, ["art Mask 0"], "the script's group has the marked child first too");
-    // A mask inside a group of the definition's art moves first there too, at any depth.
+    assert_eq!(output, ["art Mask 1"], "the script's group has the marked child on top too");
+    // The first child, which `clipped = true` marks, goes on top, in the script's group too: a later
+    // change of the other child still lines up with the document's.
+    let mut runtime = Runtime::<E>::with_documents().unwrap();
+    let scope = runtime.create_scope(400.0, 300.0).unwrap();
+    for code in [
+        "var art = project.definitions.symbols[0].item\nart.lastChild.clipMask = false\nart.clipped = true",
+        "var art = project.definitions.symbols[0].item\n\
+         if (!art.lastChild.clipMask) throw new Error('the marked child is not on top')\n\
+         art.firstChild.opacity = 0.5",
+    ] {
+        catch_up(&s, &mut runtime, &scope);
+        runtime.execute(&scope, code).unwrap();
+        for patch in runtime.take_patches().unwrap() {
+            apply_patch(&mut s, &patch.params).unwrap();
+        }
+    }
+    let art = s.active().unwrap().doc.symbol("Box").unwrap().art.clone();
+    let children = art.children().unwrap();
+    let left = |node: &Node| node.geometric_bounds().unwrap().x0;
+    assert_eq!((left(&children[0]), left(&children[1])), (left(&second), left(&first)), "they changed places");
+    assert_eq!((children[0].opacity, children[1].opacity), (0.5, 1.0), "the change went to the other child");
+    assert_eq!(art.clipping_path_index(), Some(1), "the first child clips, on top");
+    // A mask inside a group of the definition's art moves on top there too, at any depth.
     let mut under = first.clone();
     under.id = NodeId(9001);
     under.name = Some("Under".into());
@@ -428,18 +450,18 @@ fn clip_mask_on_a_later_child_of_a_definition_clips_by_it<E: Engine>() {
     let NodeKind::Group { children: inner, clip: inner_clip } = &children[1].kind else { panic!("the nested art is still a group") };
     assert!(*inner_clip, "the nested group clips");
     assert_eq!(inner.len(), 2, "the nested group still has both pieces");
-    assert_eq!(inner[0].name.as_deref(), Some("Nested Mask"), "the marked child is first in the nested group");
-    assert!(matches!(inner[0].kind, NodeKind::Path { clipping: true, .. }), "and it is the clipping path");
-    assert!(!matches!(inner[1].kind, NodeKind::Path { clipping: true, .. }), "the nested child that was first no longer clips");
+    assert_eq!(inner[1].name.as_deref(), Some("Nested Mask"), "the marked child is on top in the nested group");
+    assert!(matches!(inner[1].kind, NodeKind::Path { clipping: true, .. }), "and it is the clipping path");
+    assert!(!matches!(inner[0].kind, NodeKind::Path { clipping: true, .. }), "the other nested child doesn't clip");
     let output = run::<E>(
         &mut s,
         "var inner = project.definitions.symbols[0].item.children[1]\n\
-         console.log('inner', inner.firstChild.name, inner.firstChild.index)",
+         console.log('inner', inner.lastChild.name, inner.lastChild.index)",
     );
-    assert_eq!(output, ["inner Nested Mask 0"], "the script's nested group has the marked child first too");
+    assert_eq!(output, ["inner Nested Mask 1"], "the script's nested group has the marked child on top too");
 }
 
-/// Moving a mask first in a definition's art keeps what Paper.js can't show on its siblings, as
+/// Marking a mask in a definition's art keeps what Paper.js can't show on its siblings, as
 /// ordinary groups do: a sibling with two fills keeps both.
 fn moving_a_mask_in_a_definition_keeps_a_siblings_extra_fill<E: Engine>() {
     let (mut s, a, b) = document();
@@ -461,13 +483,13 @@ fn moving_a_mask_in_a_definition_keeps_a_siblings_extra_fill<E: Engine>() {
     let after = s.active().unwrap().doc.symbol("Box").unwrap().art.clone();
     let NodeKind::Group { children: after_children, clip } = &after.kind else { panic!("the art is still a group") };
     assert!(*clip, "the art clips");
-    assert_eq!(after_children[0].name.as_deref(), Some("Mask"), "the marked child is first");
-    assert_eq!(fills(&after_children[1]), [extra, top], "the sibling keeps both fills after the mask moved past it");
+    assert_eq!(after.clipping_path().unwrap().name.as_deref(), Some("Mask"), "by the marked child");
+    assert_eq!(fills(&after_children[0]), [extra, top], "the sibling keeps both fills");
 }
 
-/// A group of a definition's art that starts with an image — which Paper.js never sees — puts the
-/// mask first in the document too, before the image, so the document clips by the mask.
-fn moving_a_mask_in_a_definition_puts_it_before_an_image<E: Engine>() {
+/// A group of a definition's art that starts with an image — which Paper.js never sees — clips by
+/// the marked path, and the image keeps its place.
+fn a_mask_in_a_definition_leaves_an_image_at_its_place<E: Engine>() {
     let (mut s, a, b) = document();
     let image = {
         let mut png = Vec::new();
@@ -511,14 +533,13 @@ fn moving_a_mask_in_a_definition_puts_it_before_an_image<E: Engine>() {
     let NodeKind::Group { children: after_children, clip } = &after.kind else { panic!("the art is still a group") };
     assert!(*clip, "the art clips");
     assert_eq!(after_children.len(), 3, "the image and both paths are still in the art");
-    assert_eq!(after_children[0].name.as_deref(), Some("Mask"), "the mask is first, before the image");
-    assert!(matches!(after_children[0].kind, NodeKind::Path { clipping: true, .. }), "and it is the clipping path");
-    assert!(matches!(after_children[1].kind, NodeKind::Image(_)), "the image keeps its place after the mask");
-    assert_eq!(after_children[2].name.as_deref(), Some("Under"), "and the other path follows as it was");
+    assert!(matches!(after_children[0].kind, NodeKind::Image(_)), "the image keeps its place");
+    assert_eq!(after_children[1].name.as_deref(), Some("Under"), "and so does the other path");
+    assert_eq!(after_children[2].name.as_deref(), Some("Mask"), "the mask is on top");
+    assert!(matches!(after_children[2].kind, NodeKind::Path { clipping: true, .. }), "and it is the clipping path");
 }
 
-/// A script that marks a mask and moves it too still keeps the image behind the mask and the
-/// sibling's extra fill.
+/// A script that marks a mask and moves it too still keeps the image and the sibling's extra fill.
 fn moving_a_mask_in_a_definition_also_moving_it_keeps_its_sibling_and_the_image<E: Engine>() {
     let (mut s, a, b) = document();
     let image = {
@@ -569,11 +590,11 @@ fn moving_a_mask_in_a_definition_also_moving_it_keeps_its_sibling_and_the_image<
     let NodeKind::Group { children, clip } = &after.kind else { panic!("the art is still a group") };
     assert!(*clip, "the art clips");
     assert_eq!(children.len(), 3, "the image and both paths are still in the art");
-    assert_eq!(children[0].name.as_deref(), Some("Mask"), "the mask is first, before the image");
-    assert!(matches!(children[0].kind, NodeKind::Path { clipping: true, .. }), "and it is the clipping path");
-    assert!(matches!(children[1].kind, NodeKind::Image(_)), "the image follows the mask");
-    assert_eq!(children[2].name.as_deref(), Some("Under"), "the sibling follows as it was");
-    assert_eq!(fills(&children[2]), [extra, top], "and keeps both fills even though the mask moved");
+    assert!(matches!(children[0].kind, NodeKind::Image(_)), "the image keeps its place");
+    assert_eq!(children[1].name.as_deref(), Some("Under"), "the sibling follows as it was");
+    assert_eq!(fills(&children[1]), [extra, top], "and keeps both fills even though the mask moved");
+    assert_eq!(children[2].name.as_deref(), Some("Mask"), "the mask is on top");
+    assert!(matches!(children[2].kind, NodeKind::Path { clipping: true, .. }), "and it is the clipping path");
 }
 
 /// A mask that is a copy of its sibling in the same place keeps their own fills instead of
@@ -603,14 +624,14 @@ fn moving_a_mask_that_is_a_copy_of_its_sibling_keeps_their_own_fills<E: Engine>(
     let after = s.active().unwrap().doc.symbol("Box").unwrap().art.clone();
     let NodeKind::Group { children: after_children, clip } = &after.kind else { panic!("the art is still a group") };
     assert!(*clip, "the art clips");
-    assert_eq!(after_children[0].name.as_deref(), Some("Mask"), "the marked copy is first");
-    assert!(matches!(after_children[0].kind, NodeKind::Path { clipping: true, .. }), "and it is the clipping path");
+    assert_eq!(after_children[1].name.as_deref(), Some("Mask"), "the marked copy is on top");
+    assert!(matches!(after_children[1].kind, NodeKind::Path { clipping: true, .. }), "and it is the clipping path");
     assert!(
-        !fills(&after_children[0]).contains(&extra),
+        !fills(&after_children[1]).contains(&extra),
         "the mask does not take the sibling's extra fill (it paints nothing, as a mask a script makes)"
     );
-    assert_eq!(after_children[1].name.as_deref(), Some("Under"), "the sibling follows");
-    assert_eq!(fills(&after_children[1]), [extra, top], "and keeps its extra fill");
+    assert_eq!(after_children[0].name.as_deref(), Some("Under"), "the sibling stays below");
+    assert_eq!(fills(&after_children[0]), [extra, top], "and keeps its extra fill");
 }
 
 /// Dashes scripts set are the stroke's, aligned to corners or exact, and go with an empty dash array.
@@ -2614,18 +2635,51 @@ fn symbol_art_keeps_its_flags<E: Engine>() {
         "var art = new Group({ children: [Path.rectangle({ point: [0, 0], size: [10, 10], locked: true }), Path.circle({ center: [5, 5], radius: 8, guide: true })], clipped: true })\n\
          new SymbolItem(new SymbolDefinition(art), [50, 50])",
     );
+    // The document has the mask, the first child, on top:
     let output = run::<E>(
         &mut s,
         "var art = project.definitions.symbols[0].item\n\
-         console.log(art.clipped, art.lastChild.guide)\n\
-         art.lastChild.fillColor = 'red'",
+         console.log(art.clipped, art.firstChild.guide)\n\
+         art.firstChild.fillColor = 'red'",
     );
     assert_eq!(output, ["true true"]);
     let art = s.active().unwrap().doc.symbols[0].art.clone();
     let NodeKind::Group { clip, children } = &art.kind else { panic!("a group") };
     assert!(*clip, "it still clips");
-    assert!(matches!(children[1].kind, NodeKind::Path { guide: true, .. }), "a guide still");
-    assert!(children[0].locked, "locked still");
+    assert!(matches!(children[0].kind, NodeKind::Path { guide: true, .. }), "a guide still");
+    assert!(children[1].locked, "locked still");
+}
+
+/// What an instance of a dynamic symbol overrides in a clip of the symbol's art stays the same
+/// object's when a script changes the instance.
+fn an_override_in_a_clip_stays_with_its_object<E: Engine>() {
+    let (mut s, a, b) = document();
+    let id = |v: serde_json::Value| v["id"].as_u64().unwrap();
+    let mask = id(s.execute("shape.rectangle", &json!({"x": 0, "y": 0, "width": 200, "height": 200})).unwrap());
+    let clip = id(s.execute("object.clippingMask.make", &json!({"ids": [a.0, b.0, mask]})).unwrap());
+    let instance = id(s.execute("symbol.new", &json!({"name": "Box", "ids": [clip], "type": "dynamic"})).unwrap());
+    let picked = if s.active().unwrap().doc.symbol("Box").unwrap().art.clips() { vec![1] } else { vec![0, 1] };
+    s.execute("symbol.instance.selectPart", &json!({"id": instance, "path": picked})).unwrap();
+    s.execute("paint.setFill", &json!({"color": "#00ff00"})).unwrap();
+    let paths = |s: &Session| node(s, NodeId(instance)).extras().symbol_overrides.iter().map(|o| o.path.clone()).collect::<Vec<_>>();
+    assert_eq!(paths(&s), std::slice::from_ref(&picked));
+    run::<E>(&mut s, &format!("project.getItemByKey({instance}).name = 'Renamed'"));
+    assert_eq!(node(&s, NodeId(instance)).name.as_deref(), Some("Renamed"));
+    assert_eq!(paths(&s), [picked]);
+}
+
+/// A mask the user made lies on top of the art it clips: it stays there when a script changes it.
+fn a_changed_mask_of_the_document_stays_on_top<E: Engine>() {
+    let (mut s, a, b) = document();
+    let clip = s.execute("object.clippingMask.make", &json!({"ids": [a.0, b.0]})).unwrap()["id"].as_u64().unwrap();
+    let order = |s: &Session| node(s, NodeId(clip)).children().unwrap().iter().map(|child| child.id).collect::<Vec<_>>();
+    assert_eq!((order(&s), node(&s, NodeId(clip)).clipping_path_index()), (vec![a, b], Some(1)));
+    let output = run::<E>(
+        &mut s,
+        &format!("var group = project.getItemByKey({clip})\nconsole.log(group.clipped, group.lastChild.clipMask)\ngroup.lastChild.position.x += 5"),
+    );
+    assert_eq!(output, ["true true"]);
+    assert_eq!((order(&s), node(&s, NodeId(clip)).clipping_path_index()), (vec![a, b], Some(1)));
 }
 
 /// `project.definitions.symbols` and `project.definitions.patterns` list the document's definitions,
@@ -4091,13 +4145,23 @@ macro_rules! engine_tests {
             }
 
             #[test]
+            fn an_override_in_a_clip_stays_with_its_object() {
+                super::an_override_in_a_clip_stays_with_its_object::<$engine>();
+            }
+
+            #[test]
+            fn a_changed_mask_of_the_document_stays_on_top() {
+                super::a_changed_mask_of_the_document_stays_on_top::<$engine>();
+            }
+
+            #[test]
             fn moving_a_mask_in_a_definition_keeps_a_siblings_extra_fill() {
                 super::moving_a_mask_in_a_definition_keeps_a_siblings_extra_fill::<$engine>();
             }
 
             #[test]
-            fn moving_a_mask_in_a_definition_puts_it_before_an_image() {
-                super::moving_a_mask_in_a_definition_puts_it_before_an_image::<$engine>();
+            fn a_mask_in_a_definition_leaves_an_image_at_its_place() {
+                super::a_mask_in_a_definition_leaves_an_image_at_its_place::<$engine>();
             }
 
             #[test]

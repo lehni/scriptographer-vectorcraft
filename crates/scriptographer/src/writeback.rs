@@ -15,8 +15,8 @@ use serde_json::{Map, Value as Json, json};
 use vectorcraft_color::{BlendMode, Color, Freeform, FreeformPoint, Gradient, GradientGeom, GradientKind, GradientPaint, GradientStop, Paint};
 use vectorcraft_doc::pattern::{Overlap, PatternDef, TileType};
 use vectorcraft_doc::{
-    Appearance, Dash, Document, ImageBlob, ImageObject, LayerColor, LineCap, LineJoin, LinkInfo, LiveShape, Node, NodeId, NodeKind, Scaling,
-    StrokeAlign, TextWrap,
+    Appearance, ClippingPathAt, Dash, Document, ImageBlob, ImageObject, LayerColor, LineCap, LineJoin, LinkInfo, LiveShape, Node, NodeId, NodeKind,
+    Scaling, StrokeAlign, TextWrap,
 };
 use vectorcraft_engine::uses_document_resources;
 
@@ -78,8 +78,9 @@ fn compound_owner<H: Clone + 'static>(call: &mut dyn Call<H>, change: &Change<H>
     Ok(None)
 }
 
-/// Writes back a container whose clip mask moved: its node with `clip: true` (through `replaced`)
-/// and its order list with the mask first, so future writes keep that order.
+/// Writes back a container whose clip mask [`normalize_clipping_parents`] moved: its node with
+/// `clip: true` (through `replaced`) and its order list with the mask first, so future writes keep
+/// that order.
 fn apply_clip_parents<H: Clone + 'static>(
     call: &mut dyn Call<H>,
     doc: &Document,
@@ -103,17 +104,21 @@ fn apply_clip_parents<H: Clone + 'static>(
     Ok(())
 }
 
-/// Groups and layers clip by their first child, but Paper.js clips by any child marked with
-/// `clipMask`. Put such a child first in the script's container too, so the order we write below
+/// Groups and layers clip by the path marked as their mask, wherever it lies, as Paper.js does. The
+/// marks of other objects can't be sent: a container without a marked path clips by its first child.
+/// Put a mask that isn't a path first in the script's container too, so the order we write below
 /// and the script's order agree; return the containers to write with `clip: true` and a new order.
-/// New items and changed ones both count: a script can mark a path it just made. A container the
+/// New items and changed ones both count: a script can mark an item it just made. A container the
 /// script just made has no key of the document's: moving the mask in it is enough, as it goes in
 /// whole through `News::add`, which reads its children after the move.
-fn normalize_clipping_parents<H: Clone + 'static>(call: &mut dyn Call<H>, changes: &[Change<H>]) -> Result<Vec<(NodeId, H)>, Error> {
+fn normalize_clipping_parents<H: Clone + 'static>(call: &mut dyn Call<H>, doc: &Document, changes: &[Change<H>]) -> Result<Vec<(NodeId, H)>, Error> {
     let mut out = Vec::new();
     let mut seen = HashSet::new();
     for change in changes {
-        if !matches!(call.get(&change.item, "clipMask")?, Value::Bool(true)) || number(call.get(&change.item, "index")?) == 0.0 {
+        if holds_mask_mark(doc, change.key, &change.class)
+            || !matches!(call.get(&change.item, "clipMask")?, Value::Bool(true))
+            || number(call.get(&change.item, "index")?) == 0.0
+        {
             continue;
         }
         let Value::Js(parent) = call.get(&change.item, "parent")? else { continue };
@@ -135,10 +140,20 @@ fn normalize_clipping_parents<H: Clone + 'static>(call: &mut dyn Call<H>, change
     Ok(out)
 }
 
-/// Moves a child a script marked with `clipMask` first in its group inside a definition's art in
-/// the script's groups, at any depth of the art, after the art was exported in its order. The top
-/// level of a pattern's art is left as it is: the document holds a pattern's pieces as a list,
-/// without a group that could clip.
+/// Whether the object `key`, or a new item of this class, holds the mark of a clip mask in what a
+/// patch sends, as paths do.
+fn holds_mask_mark(doc: &Document, key: Option<NodeId>, class: &str) -> bool {
+    match key.and_then(|id| doc.node(id)) {
+        Some(node) => matches!(node.kind, NodeKind::Path { .. }),
+        None => matches!(class, "Path" | "CompoundPath" | "Shape"),
+    }
+}
+
+/// Moves a child a script marked with `clipMask` on top of its group inside a definition's art in
+/// the script's groups, where `document.patch` puts it in the document's, at any depth of the art,
+/// after the art was exported in its order: the pieces of both line up by place. The top level of a
+/// pattern's art is left as it is: the document holds a pattern's pieces as a list, without a group
+/// that could clip.
 fn normalize_definition_clips<H: Clone + 'static>(call: &mut dyn Call<H>, container: &H, move_mask: bool) -> Result<(), Error> {
     if !matches!(call.get(container, "className")?, Value::String(class) if class == "Group" || class == "Layer") {
         return Ok(());
@@ -160,19 +175,19 @@ fn normalize_definition_clips<H: Clone + 'static>(call: &mut dyn Call<H>, contai
                 break;
             }
         }
-        if let Some(index) = mask.filter(|i| *i != 0) {
-            method(call, container, "insertChild", &[Value::Number(0.0), Value::Js(list[index].clone())])?;
+        if let Some(index) = mask.filter(|i| *i != count - 1) {
+            method(call, container, "addChild", &[Value::Js(list[index].clone())])?;
         }
     }
     Ok(())
 }
 
-/// Puts the child a script marked with `clipMask` first in each group of a definition's art in the
-/// document, before pieces Paper.js can't show too, as the script's group has it. `json` is the
-/// art as exported before the script's groups were moved: its children are the pieces Paper.js
-/// shows, in the order of the result's shown pieces. Called on a symbol's art and on each piece of
-/// a pattern's art, whose top level is a list without a group that could clip.
-fn place_definition_masks(node: &mut Node, json: &Json) {
+/// Marks the child a script marked with `clipMask` as the clipping path of each group of a
+/// definition's art, whatever kind of object it is. `json` is the art as exported before the
+/// script's groups were moved: its children are the pieces Paper.js shows, in the order of the
+/// result's shown pieces. Called on a symbol's art and on each piece of a pattern's art, whose top
+/// level is a list without a group that could clip.
+fn mark_definition_masks(node: &mut Node, json: &Json) {
     let (NodeKind::Group { children, .. } | NodeKind::Layer { children, .. }) = &mut node.kind else {
         return;
     };
@@ -181,15 +196,20 @@ fn place_definition_masks(node: &mut Node, json: &Json) {
     };
     let shown: Vec<usize> = children.iter().enumerate().filter_map(|(i, child)| tree_json(child).is_some().then_some(i)).collect();
     for (&index, child_json) in shown.iter().zip(json_children) {
-        place_definition_masks(Arc::make_mut(&mut children[index]), child_json);
+        mark_definition_masks(Arc::make_mut(&mut children[index]), child_json);
     }
     let mask = json_children.iter().position(|child| child.get(1).and_then(|props| props.get("clipMask")).and_then(Json::as_bool) == Some(true));
-    if let Some(&index) = mask.and_then(|position| shown.get(position))
-        && index != 0
-    {
-        let child = children.remove(index);
-        children.insert(0, child);
+    if let Some(&index) = mask.and_then(|position| shown.get(position)) {
+        Arc::make_mut(&mut children[index]).set_clipping_path(true);
     }
+}
+
+/// The JSON of `art`, a piece of a definition's: with each clipping path first in its group, where
+/// a patch finds also those whose mark JSON leaves out.
+fn art_json(doc: &Document, mut art: Node) -> Result<Json, Error> {
+    doc.overrides_to_file_order(&mut art);
+    art.put_clipping_paths(ClippingPathAt::First);
+    node_json(&art)
 }
 
 /// The patch of the document `uid` for `changes` and `definitions`, made against `doc`, or `None`
@@ -210,9 +230,9 @@ pub(crate) fn patch<H: Clone + 'static>(
     let (patterns, symbols) = written_definitions(call, doc, definitions)?;
     let mut remove = Vec::new();
     let mut replace = Vec::new();
-    let mut news = News { insert: Vec::new(), inserted: Vec::new(), new: HashMap::new(), order: Vec::new(), images: Vec::new(), documents };
+    let mut news = News { doc, insert: Vec::new(), inserted: Vec::new(), new: HashMap::new(), order: Vec::new(), images: Vec::new(), documents };
     let mut parents = Vec::new();
-    let clip_parents = normalize_clipping_parents(call, &changes)?;
+    let clip_parents = normalize_clipping_parents(call, doc, &changes)?;
     // A compound path's children are its geometry: a change of one, or of which it has, is the
     // compound's.
     let mut compounds = Vec::new();
@@ -400,8 +420,8 @@ fn written_definitions<H: Clone + 'static>(call: &mut dyn Call<H>, doc: &Documen
                 Some(symbol) => kept_art(&symbol.art, node),
                 None => node,
             };
-            place_definition_masks(&mut art, &json);
-            symbols.push(json!({ "name": name, "art": node_json(&art)? }));
+            mark_definition_masks(&mut art, &json);
+            symbols.push(json!({ "name": name, "art": art_json(doc, art)? }));
         } else if let Some(name) = key.strip_prefix("pattern/") {
             let existing = doc.pattern(name);
             let origin = existing.map_or(Point::ZERO, |pattern| pattern.tile.origin());
@@ -421,9 +441,9 @@ fn written_definitions<H: Clone + 'static>(call: &mut dyn Call<H>, doc: &Documen
             let mut kept = kept_pieces(old, new);
             let shown: Vec<usize> = kept.iter().enumerate().filter_map(|(i, piece)| tree_json(piece).is_some().then_some(i)).collect();
             for (&index, piece_json) in shown.iter().zip(&pieces) {
-                place_definition_masks(Arc::make_mut(&mut kept[index]), piece_json);
+                mark_definition_masks(Arc::make_mut(&mut kept[index]), piece_json);
             }
-            let art = kept.iter().map(|piece| node_json(piece)).collect::<Result<Vec<_>, Error>>()?;
+            let art = kept.into_iter().map(|piece| art_json(doc, Arc::unwrap_or_clone(piece))).collect::<Result<Vec<_>, Error>>()?;
             let mut entry = written_tiling(call, definition, existing, origin)?;
             entry.insert("name".into(), json!(name));
             entry.insert("art".into(), json!(art));
@@ -663,6 +683,8 @@ fn tile_type(pitch: [f64; 2], shift: [f64; 2]) -> Option<TileType> {
 
 /// The new items of a patch: each one an insert, in its parent's place, the parents first.
 struct News<'a, H> {
+    /// The document the new items go in.
+    doc: &'a Document,
     insert: Vec<Json>,
     /// The items, in the order of their inserts, which get the inserts' ids.
     inserted: Vec<H>,
@@ -726,16 +748,27 @@ impl<H: Clone + 'static> News<'_, H> {
         let mut mask = None;
         for i in 0..count {
             let child = object(call, &children, &i.to_string())?;
-            let slot = match call.get(&child, "key")? {
-                Value::Number(key) => json!(key as u64),
-                _ => match self.add(call, &child, json!({ "new": k }), None)? {
+            let key = match call.get(&child, "key")? {
+                Value::Number(key) => Some(NodeId(key as u64)),
+                _ => None,
+            };
+            let slot = match key {
+                Some(id) => json!(id.0),
+                None => match self.add(call, &child, json!({ "new": k }), None)? {
                     Some(added) => json!({ "new": added }),
                     None => continue,
                 },
             };
-            // The document clips by its first child: put a mask Paper.js marked elsewhere first.
+            // Only the mark of a path goes in: a mask of another kind goes first, where the group
+            // clips by it, as `normalize_clipping_parents` moved it in the script's.
             if mask.is_none() && matches!(call.get(&child, "clipMask")?, Value::Bool(true)) {
-                mask = Some(slot);
+                let class = call.get(&child, "className")?;
+                let class = call.to_string(&class)?;
+                if holds_mask_mark(self.doc, key, &class) {
+                    slots.push(slot);
+                } else {
+                    mask = Some(slot);
+                }
             } else {
                 slots.push(slot);
             }
@@ -1196,6 +1229,8 @@ fn replaced<H: Clone + 'static>(
     if is_container && let Some(children) = node.children_mut() {
         children.clear();
     }
+    // A patch counts the overrides of a symbol instance as files do:
+    doc.overrides_to_file_order(&mut node);
     let mut json = node_json(&node)?;
     if is_container && let Some(kind) = json.get_mut("kind").and_then(Json::as_object_mut) {
         kind.remove(children_key(&node));
