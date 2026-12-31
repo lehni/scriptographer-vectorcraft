@@ -78,7 +78,7 @@ impl Ops {
                 // JSON leaves out the mark of a clipping path that is not a plain path, and where a
                 // clipping path lies among the members of its clip.
                 let mut node = node.clone();
-                node.set_clipping_path(old.is_clipping_path());
+                keep_unwritten_clipping_mark(&mut node, old);
                 let mut old = if *keep { without_children(old) } else { old.clone() };
                 doc.overrides_to_file_order(&mut old);
                 old.put_clipping_paths(vectorcraft_doc::ClippingPathAt::Top);
@@ -408,6 +408,7 @@ fn apply(doc: &mut Document, sel: &mut Selection, ops: &mut Ops) -> Result<Added
     let kept = ops.replaces.iter().filter(|(node, keep)| *keep && has_starts(node));
     let mut numbered: Vec<_> = kept.filter_map(|(node, _)| Some((node.id, doc.children(Some(node.id))?.to_vec()))).collect();
     let mut surfaces = changed_surfaces(doc, &ops.replaces);
+    let remarked = clips_of_remarked(doc, &ops.replaces);
     for (node, keep) in &ops.replaces {
         let node = placed_in(doc, node);
         replace(doc, node, *keep)?;
@@ -476,6 +477,11 @@ fn apply(doc: &mut Document, sel: &mut Selection, ops: &mut Ops) -> Result<Added
     gather(doc, &orders)?;
     for (parent, slots) in &orders {
         order(doc, *parent, slots)?;
+    }
+    // A clip whose paths came with other marks clips by the one marked now.
+    for (clip, was) in remarked {
+        let now = doc.node(clip).and_then(Node::clipping_path).filter(|path| path.is_clipping_path()).map(|path| path.id);
+        doc.clipping_replacements.extend(now.filter(|now| *now != was).map(|now| (was, now)));
     }
     if let Some(locked) = &locked {
         locked.keep_clipping_path_places(doc, &orders)?;
@@ -1320,6 +1326,35 @@ fn settle_lists(doc: &mut Document, parents: HashSet<Option<NodeId>>) -> Result<
     Ok(())
 }
 
+/// Gives `node`, sent in the place of `old`, the mark of a clipping path that `old` has, unless both are
+/// plain paths: JSON has a path's mark, which is then the one sent, and leaves out that of other objects.
+fn keep_unwritten_clipping_mark(node: &mut Node, old: &Node) {
+    if !are_paths(node, old) {
+        node.set_clipping_path(old.is_clipping_path());
+    }
+}
+
+fn are_paths(a: &Node, b: &Node) -> bool {
+    matches!((&a.kind, &b.kind), (NodeKind::Path { .. }, NodeKind::Path { .. }))
+}
+
+/// The clips in `doc` holding a path that `replaces` sends with another clipping mark than it has,
+/// each with its clipping path before the patch.
+fn clips_of_remarked(doc: &Document, replaces: &[(Node, bool)]) -> Vec<(NodeId, NodeId)> {
+    let mut clips = HashMap::new();
+    for (node, _) in replaces {
+        let Some(old) = doc.node(node.id) else { continue };
+        if are_paths(node, old)
+            && node.is_clipping_path() != old.is_clipping_path()
+            && let Some(clip) = doc.parent_of(node.id).and_then(|id| doc.node(id))
+            && let Some(path) = clip.clipping_path()
+        {
+            clips.insert(clip.id, path.id);
+        }
+    }
+    clips.into_iter().collect()
+}
+
 fn replace(doc: &mut Document, mut node: Node, keep: bool) -> Result<()> {
     let id = node.id;
     // Sent with its children, it holds only objects it held: objects from elsewhere move in with
@@ -1356,8 +1391,7 @@ fn replace(doc: &mut Document, mut node: Node, keep: bool) -> Result<()> {
             None => return Err(bad(CMD, format!("replace: object {id} has children and its new kind can't hold them"))),
         }
     }
-    // JSON leaves out the mark of a clipping path that is not a plain path.
-    node.set_clipping_path(old.is_clipping_path());
+    keep_unwritten_clipping_mark(&mut node, old);
     // Each clip sent with another of its members as its clipping path clips by that one from now on.
     let chosen = if keep { vec![] } else { chosen_clipping_paths(old, &node) };
     *old = node;

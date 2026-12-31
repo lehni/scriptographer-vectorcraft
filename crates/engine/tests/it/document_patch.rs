@@ -1805,6 +1805,28 @@ fn a_clip_sent_with_another_object_first_clips_by_it() {
     assert!(s.active().unwrap().doc.node(NodeId(mask)).is_none());
 }
 
+/// A path sent back marked as a clipping path, or without its mark, has the mark it is sent with, and
+/// its clip clips by the marked one wherever it is.
+#[test]
+fn a_path_sent_alone_takes_the_clipping_mark_it_is_sent_with() {
+    let (mut s, _, [a, b, c]) = three_rectangles();
+    let group = id(&s.execute("object.clippingMask.make", &json!({"ids": [a, b, c]})).unwrap());
+    assert_eq!((children(&s, group), clipping_path(&s, group)), (vec![a, b, c], Some(c)));
+    let (mut old, mut new) = (node(&mut s, c), node(&mut s, a));
+    old["kind"]["clipping"] = json!(false);
+    new["kind"]["clipping"] = json!(true);
+    patch(&mut s, &json!({"replace": [old, new]})).unwrap();
+    assert_eq!((children(&s, group), clipping_path(&s, group)), (vec![a, b, c], Some(a)));
+    assert!(!s.active().unwrap().doc.node(NodeId(c)).unwrap().is_clipping_path());
+    // A new path can take the mark over too.
+    let mut old = node(&mut s, a);
+    let mut new = old.clone();
+    old["kind"]["clipping"] = json!(false);
+    new["kind"]["clipping"] = json!(true);
+    let added = patch(&mut s, &json!({"replace": [old], "insert": [{"parent": group, "node": new}]})).unwrap()["ids"][0].as_u64().unwrap();
+    assert_eq!((children(&s, group), clipping_path(&s, group)), (vec![a, b, c, added], Some(added)));
+}
+
 /// A clip sent with the clipping path of a clip inside it as its own, and that clip with another:
 /// each clips by the one it was sent with.
 #[test]
