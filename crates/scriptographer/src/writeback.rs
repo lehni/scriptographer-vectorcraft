@@ -1870,7 +1870,8 @@ pub(crate) fn path_data(json: &Json, before: Option<&PathData>) -> Result<PathDa
     Ok(PathData::new(subpaths))
 }
 
-/// A segment, `[x, y]` or `[[x, y], handleIn, handleOut, selection?]` with relative handles.
+/// A segment, `[x, y]` or `[[x, y], handleIn, handleOut, selection?]` with relative handles, or
+/// `[{ point, handleIn, handleOut, … }]` where it has a name or data, which anchors don't keep.
 fn anchor(segment: &Json, kind: Option<AnchorKind>) -> Anchor {
     let point = |v: Option<&Json>| {
         let v = v.and_then(Json::as_array);
@@ -1878,16 +1879,11 @@ fn anchor(segment: &Json, kind: Option<AnchorKind>) -> Anchor {
         Point::new(c(0), c(1))
     };
     let (p, h_in, h_out) = match segment.get(0) {
-        Some(Json::Array(_)) => {
-            let p = point(segment.get(0));
-            let (i, o) = (point(segment.get(1)), point(segment.get(2)));
-            (p, Point::new(p.x + i.x, p.y + i.y), Point::new(p.x + o.x, p.y + o.y))
-        }
-        _ => {
-            let p = point(Some(segment));
-            (p, p, p)
-        }
+        Some(Json::Array(_)) => (point(segment.get(0)), point(segment.get(1)), point(segment.get(2))),
+        Some(Json::Object(props)) => (point(props.get("point")), point(props.get("handleIn")), point(props.get("handleOut"))),
+        _ => (point(Some(segment)), Point::ZERO, Point::ZERO),
     };
+    let (h_in, h_out) = (p + h_in.to_vec2(), p + h_out.to_vec2());
     let kind = kind.unwrap_or_else(|| {
         let (a, b) = (h_in - p, h_out - p);
         let lined_up = a.hypot() > 0.0 && b.hypot() > 0.0 && (a.x * b.y - a.y * b.x).abs() <= 1e-9 * a.hypot() * b.hypot() && a.dot(b) < 0.0;

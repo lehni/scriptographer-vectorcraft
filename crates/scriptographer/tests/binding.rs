@@ -3092,6 +3092,25 @@ fn data_goes_both_ways<E: Engine>() {
     assert_eq!(output, ["1"], "read again");
 }
 
+/// Names and data of segments, which the document doesn't keep, leave the path as it is without them.
+fn segments_with_names_and_data_keep_their_place<E: Engine>() {
+    let path = |extras: &str| {
+        let (mut s, a, _) = document();
+        run::<E>(
+            &mut s,
+            &format!(
+                "var path = project.getItemByKey({})\n\
+                 path.segments[0].point.x -= 5\n\
+                 path.segments[1].handleIn = [-5, 2]\n\
+                 path.segments[1].handleOut = [5, 8]\n{extras}",
+                a.0
+            ),
+        );
+        node(&s, a).path_data().unwrap().clone()
+    };
+    assert_eq!(path("path.segments[1].name = 'corner'\npath.segments[2].data.weight = 3"), path(""));
+}
+
 /// A change of what the document doesn't keep, a path's stroke profile, is no change: the script
 /// has no patch to send, so its effects draw in that turn.
 fn changes_the_document_cant_keep_change_nothing<E: Engine>() {
@@ -4087,6 +4106,11 @@ macro_rules! engine_tests {
             #[test]
             fn data_goes_both_ways() {
                 super::data_goes_both_ways::<$engine>();
+            }
+
+            #[test]
+            fn segments_with_names_and_data_keep_their_place() {
+                super::segments_with_names_and_data_keep_their_place::<$engine>();
             }
 
             #[test]
